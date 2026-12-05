@@ -53,7 +53,27 @@ FOLDER_ALIASES = {
     "psx": "psx",
     "ps1": "psx",
     "playstation": "psx",
+     "segacd": "segacd",
+    "megacd": "segacd",
+    "saturn": "saturn",
+    "segasaturn": "saturn",
 }
+# Disc image extensions shared by several systems.
+DISC_EXTENSIONS = {".bin", ".iso", ".img"}
+
+# Text that each system writes near the start of its discs.
+# Order matters: the more specific signatures are checked first.
+DISC_SIGNATURES = [
+    (b"SEGADISCSYSTEM", "segacd"),
+    (b"SEGA SEGASATURN", "saturn"),
+    (b"PLAYSTATION", "psx"),
+]
+
+# How much of each disc to read. PS1 discs keep their signature in sector 16,
+# which starts at byte 37,632 in raw .bin files, so 64 KB covers every case.
+HEAD_SIZE = 64 * 1024
+
+
 
 def detect_by_extension(path):
     """Return the system id for a file based on its extensions, or none."""
@@ -88,6 +108,26 @@ def detect_by_folder(path, root):
 
     return None 
 
+def read_head(path, size=HEAD_SIZE):
+    """Return the first bytes of a file, or empty bytes if it cannot be read."""
+    try:
+        with open(path, "rb") as file:
+            return file.read(size)
+    except OSError:
+        return b""
+def detect_by_content(path):
+    """Look inside disc images for a Known system signature."""
+    if path.suffix.lower() not in DISC_SIGNATURES:
+        return None
+
+    head = read_head(path)
+    for signature, system in DISC_SIGNATURES:
+        if signature in head:
+            return system
+    return None
+    
+       
+
 
 def find_rom_files(root):
     """Return the system if for a file based on its extension, or None."""
@@ -107,6 +147,7 @@ def organise(root):
         system = (
             detect_by_folder(path, root)
             or detect_by_extension(path)
+            or detect_by_content(path) 
             or "unidentified"
         )
         result.setdefault(system, []).append(path)
