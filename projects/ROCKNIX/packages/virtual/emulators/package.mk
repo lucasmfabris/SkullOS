@@ -8,7 +8,7 @@ PKG_SECTION="emulation" # Do not change to virtual or makeinstall_target will no
 PKG_LONGDESC="Emulation metapackage."
 PKG_TOOLCHAIN="manual"
 
-PKG_EMUS="amiberry duckstation-sa flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
+PKG_EMUS="amiberry duckstation-sa flycast-sa gzdoom-sa hatarisa hypseus-singe mupen64plus-sa openbor pico-8   \
           ppsspp-sa scummvm-sa touchhle-sa vice-sa wine"
 
 EMUS_32BIT=""
@@ -1683,8 +1683,8 @@ makeinstall_target() {
   add_es_system music
 
   ### Moonlight
-  add_emu_core moonlight moonlight moonlight true
-  add_es_system moonlight
+  #add_emu_core moonlight moonlight moonlight true
+  #add_es_system moonlight
 
   ### Tools
   add_es_system tools
