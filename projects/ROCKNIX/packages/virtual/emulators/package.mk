@@ -31,7 +31,7 @@ LIBRETRO_CORES="81-lr a5200-lr arduous-lr armgba-lr atari800-lr b2-lr beetle-gba
 ### aarch64 libretro and sa cores
 if [ "${ARCH}" = "aarch64" ]; then
   LIBRETRO_CORES+=" flycast2021-lr ppsspp-lr"
-  PKG_EMUS+=" box64 dsperate-sa portmaster yabasanshiro-pirry-sa"
+  PKG_EMUS+=" box64 dsperate-sa yabasanshiro-pirry-sa"
 fi
 
 ### Emulators or cores for specific devices
@@ -1656,8 +1656,8 @@ makeinstall_target() {
   add_es_system palm
 
   ### GamePark GP32
-  add_emu_core gp32 retroarch mame true
-  add_es_system gp32
+  # add_emu_core gp32 retroarch mame true
+  # add_es_system gp32
 
   ### PC Ports
   add_emu_core ports portmaster portmaster true
