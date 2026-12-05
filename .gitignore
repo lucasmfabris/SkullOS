@@ -48,3 +48,9 @@ projects/**/*.old
 /.env
 /.es_cache
 /.config
+
+# SkullOS
+*.img
+*.img.gz
+bios/
+roms/
