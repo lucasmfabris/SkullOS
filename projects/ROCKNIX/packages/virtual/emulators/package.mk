@@ -1679,8 +1679,8 @@ makeinstall_target() {
   add_es_system mplayer
 
   ### Music Player
-  add_emu_core music gmu gmu true
-  add_es_system music
+  # add_emu_core music gmu gmu true
+  # add_es_system music
 
   ### Moonlight
   add_emu_core moonlight moonlight moonlight true
