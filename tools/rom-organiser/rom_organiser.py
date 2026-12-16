@@ -6,6 +6,7 @@
 
 
 import sys
+import zipfile
 from pathlib import Path
 
 #   Extensions that belong to exactly one system
@@ -120,6 +121,55 @@ def detect_by_content(path):
     if path.suffix.lower() not in DISC_SIGNATURES:
         return None
 
+def cue_track_files(cue_path):
+    """ Return the track files listed in a .cue sheet."""
+    tracks = []
+    try:
+        text = cue_path.read_text(errors="ignore")
+    except OSError:
+        return tracks
+
+    for line in text.splitlines():
+        line = line.strip()
+        if line.upper().startswith("FILE"):
+            #example line: FILE "game (track 1).bin" BINARY
+            parts = line.split('"')
+            if len(parts) >= 3:
+                tracks.append(cue_path.parent / parts[1])
+    return tracks
+
+def detect_by_cue(path):
+    """Read the tracks a .cue sheet points to and check their content."""
+
+    if path.suffix.lower() != ".cue":
+       return None
+    
+    for track in cue_track_files(path):
+        system = detect_by_content (track)
+        if system:
+            return system
+    return None
+
+
+
+def detect_by_zip(path):
+    """Look at the file names inside a .zip without extracting it."""
+    if path.suffix.lower() != ".zip":
+        return None
+
+
+    try:
+        with zipfile.ZipFile(path) as archive:
+             names = archive.namelist()
+    except (OSError, zipfile.BadZipFile):
+        return None
+    for name in names:
+        system = EXTENSION_TO_SYSTEM.get(Path(name).suffix.lower())
+        if system:
+            return system
+    return None
+    
+    
     head = read_head(path)
     for signature, system in DISC_SIGNATURES:
         if signature in head:
@@ -127,8 +177,6 @@ def detect_by_content(path):
     return None
     
        
-
-
 def find_rom_files(root):
     """Return the system if for a file based on its extension, or None."""
     for path in sorted(root.rglob("*")):
@@ -142,17 +190,35 @@ def find_rom_files(root):
 
 def organise(root):
     """Return a dict: system id -> list of files. Unknown files go to 'unidentified'."""
+    files = list(find_rom_files(root))
+
+    # Tracks listed in a .cue belong to that ROM, so they are not listed on their own.
+    tracks_in_cues = set()
+    for path in files:
+        if path.suffix.lower() == ".cue":
+         for track in cue_track_files(path):
+             tracks_in_cues.add(track.resolve())
+
     result = {}
-    for path in find_rom_files(root):
+    for path in files:
+        if path.resolve() in tracks_in_cues:
+            continue
+
         system = (
             detect_by_folder(path, root)
             or detect_by_extension(path)
-            or detect_by_content(path) 
+            or detect_by_cue(path)
+            or detect_by_zip(path)
+            or detect_by_content(path)
             or "unidentified"
-        )
+        
+        ) 
         result.setdefault(system, []).append(path)
     return result
 
+
+
+    
 def print_report(result, root):
     """Print the files grouped by system."""
     for system in sorted(result):
