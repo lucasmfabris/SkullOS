@@ -54,3 +54,12 @@ projects/**/*.old
 *.img.gz
 bios/
 roms/
+# Python and editor files
+__pycache__/
+.venv/
+.vscode/
+
+# Python and editor files
+__pycache__/
+.venv/
+.vscode/
