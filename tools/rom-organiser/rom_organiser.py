@@ -1,17 +1,19 @@
-"SkullOS ROM Organizer "
-"Scans a ROM folder and works out which system each file belongs to."
+#!/usr/bin/env python3
+"""SkullOS ROM organiser.
 
+Scans a ROM folder and works out which system each file belongs to.
+Detection order: manual choice, folder name, file extension,
+.cue sheet, .zip contents, disc signature.
+"""
 
-"1 - detection by file ext only."
-
-
+import argparse
+import json
 import sys
 import zipfile
 from pathlib import Path
 
-#   Extensions that belong to exactly one system
-# Key: extension (lowercase, with the dot). Value system id.
-
+# Extensions that belong to exactly one system.
+# Key: extension (lowercase, with the dot). Value: system id.
 EXTENSION_TO_SYSTEM = {
     ".gb": "gb",
     ".gbc": "gbc",
@@ -28,7 +30,10 @@ EXTENSION_TO_SYSTEM = {
 }
 
 # Files the organiser should never treat as games.
-IGNORED_EXTENSIONS = { ".txt", ".png", ".jpeg", ".srm", ".sav", ".state", ".xml"}
+IGNORED_EXTENSIONS = {".txt", ".png", ".jpg", ".jpeg", ".srm", ".sav", ".state", ".xml"}
+
+# Folder names that point to a system. Keys are written in "normalised" form:
+# lowercase, letters and digits only (so "Game Boy Advance" becomes "gameboyadvance").
 FOLDER_ALIASES = {
     "gb": "gb",
     "gameboy": "gb",
@@ -54,11 +59,12 @@ FOLDER_ALIASES = {
     "psx": "psx",
     "ps1": "psx",
     "playstation": "psx",
-     "segacd": "segacd",
+    "segacd": "segacd",
     "megacd": "segacd",
     "saturn": "saturn",
     "segasaturn": "saturn",
 }
+
 # Disc image extensions shared by several systems.
 DISC_EXTENSIONS = {".bin", ".iso", ".img"}
 
@@ -74,40 +80,53 @@ DISC_SIGNATURES = [
 # which starts at byte 37,632 in raw .bin files, so 64 KB covers every case.
 HEAD_SIZE = 64 * 1024
 
+# Where the user's manual choices are saved, inside the ROM folder.
+OVERRIDES_FILE = Path(".skullos") / "overrides.json"
+
+# Every system id the organiser knows about, collected from the tables above.
+KNOWN_SYSTEMS = (
+    set(EXTENSION_TO_SYSTEM.values())
+    | set(FOLDER_ALIASES.values())
+    | {system for _, system in DISC_SIGNATURES}
+)
 
 
 def detect_by_extension(path):
-    """Return the system id for a file based on its extensions, or none."""
+    """Return the system id for a file based on its extension, or None."""
     return EXTENSION_TO_SYSTEM.get(path.suffix.lower())
 
+
 def normalise(text):
-    """ Lowercase and keep only letters and digits: 'Game Boy Advance' -> 'gameboyadvance'."""
+    """Lowercase and keep only letters and digits: 'Game Boy Advance' -> 'gameboyadvance'."""
     return "".join(char for char in text.lower() if char.isalnum())
+
 
 def detect_folder_name(name):
     """Return the system id for a single folder name, or None."""
-    # "Super Nintendo" -> "supernintendo"
+    # 1. The whole name, e.g. "Super Nintendo" -> "supernintendo"
     whole = normalise(name)
     if whole in FOLDER_ALIASES:
         return FOLDER_ALIASES[whole]
 
-   # "My GBA" -> "my", "gba"
-    for word in name.replace("_", " ").replace("_", " ").split():
-       word = normalise(word)
-       if word in FOLDER_ALIASES:
-           return FOLDER_ALIASES[word]
-    
+    # 2. Each word on its own, e.g. "My GBA" -> "my", "gba"
+    for word in name.replace("_", " ").replace("-", " ").split():
+        word = normalise(word)
+        if word in FOLDER_ALIASES:
+            return FOLDER_ALIASES[word]
+
     return None
+
+
 def detect_by_folder(path, root):
     """Check the folders between root and the file, closest first."""
     folder = path.parent
     while folder != root:
-         system = detect_folder_name(folder.name)
-         if system:
-             return system
-         folder = folder.parent
+        system = detect_folder_name(folder.name)
+        if system:
+            return system
+        folder = folder.parent
+    return None
 
-    return None 
 
 def read_head(path, size=HEAD_SIZE):
     """Return the first bytes of a file, or empty bytes if it cannot be read."""
@@ -116,13 +135,22 @@ def read_head(path, size=HEAD_SIZE):
             return file.read(size)
     except OSError:
         return b""
+
+
 def detect_by_content(path):
-    """Look inside disc images for a Known system signature."""
-    if path.suffix.lower() not in DISC_SIGNATURES:
+    """Look inside disc images for a known system signature."""
+    if path.suffix.lower() not in DISC_EXTENSIONS:
         return None
 
+    head = read_head(path)
+    for signature, system in DISC_SIGNATURES:
+        if signature in head:
+            return system
+    return None
+
+
 def cue_track_files(cue_path):
-    """ Return the track files listed in a .cue sheet."""
+    """Return the track files listed in a .cue sheet."""
     tracks = []
     try:
         text = cue_path.read_text(errors="ignore")
@@ -132,24 +160,23 @@ def cue_track_files(cue_path):
     for line in text.splitlines():
         line = line.strip()
         if line.upper().startswith("FILE"):
-            #example line: FILE "game (track 1).bin" BINARY
+            # Example line: FILE "Game (Track 1).bin" BINARY
             parts = line.split('"')
             if len(parts) >= 3:
                 tracks.append(cue_path.parent / parts[1])
     return tracks
 
+
 def detect_by_cue(path):
     """Read the tracks a .cue sheet points to and check their content."""
-
     if path.suffix.lower() != ".cue":
-       return None
-    
+        return None
+
     for track in cue_track_files(path):
-        system = detect_by_content (track)
+        system = detect_by_content(track)
         if system:
             return system
     return None
-
 
 
 def detect_by_zip(path):
@@ -157,47 +184,79 @@ def detect_by_zip(path):
     if path.suffix.lower() != ".zip":
         return None
 
-
     try:
         with zipfile.ZipFile(path) as archive:
-             names = archive.namelist()
+            names = archive.namelist()
     except (OSError, zipfile.BadZipFile):
         return None
+
     for name in names:
         system = EXTENSION_TO_SYSTEM.get(Path(name).suffix.lower())
         if system:
             return system
     return None
-    
-    
-    head = read_head(path)
-    for signature, system in DISC_SIGNATURES:
-        if signature in head:
-            return system
-    return None
-    
-       
+
+
+def load_overrides(root):
+    """Return the user's manual choices as a dict: relative path -> system id."""
+    path = root / OVERRIDES_FILE
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        print(f"Warning: could not read {path}, ignoring manual choices")
+        return {}
+
+
+def save_overrides(root, overrides):
+    """Write the user's manual choices to disk."""
+    path = root / OVERRIDES_FILE
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(overrides, indent=2, sort_keys=True))
+
+
+def set_override(root, relative_path, system):
+    """Save the user's choice of system for one file."""
+    if system not in KNOWN_SYSTEMS:
+        print(f"Unknown system: {system}")
+        print("Known systems: " + ", ".join(sorted(KNOWN_SYSTEMS)))
+        sys.exit(1)
+
+    if not (root / relative_path).is_file():
+        print(f"File not found: {relative_path}")
+        sys.exit(1)
+
+    overrides = load_overrides(root)
+    overrides[Path(relative_path).as_posix()] = system
+    save_overrides(root, overrides)
+    print(f"{relative_path} -> {system}")
+
+
 def find_rom_files(root):
-    """Return the system if for a file based on its extension, or None."""
+    """Yield every file under root that could be a game."""
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
-        if path.name.startswith("."):
+        # Skip hidden files and anything inside hidden folders, like .skullos
+        if any(part.startswith(".") for part in path.relative_to(root).parts):
             continue
         if path.suffix.lower() in IGNORED_EXTENSIONS:
             continue
         yield path
 
+
 def organise(root):
     """Return a dict: system id -> list of files. Unknown files go to 'unidentified'."""
     files = list(find_rom_files(root))
+    overrides = load_overrides(root)
 
-    # Tracks listed in a .cue belong to that ROM, so they are not listed on their own.
+    # Tracks listed in a .cue belong to that game, so they are not listed on their own.
     tracks_in_cues = set()
     for path in files:
         if path.suffix.lower() == ".cue":
-         for track in cue_track_files(path):
-             tracks_in_cues.add(track.resolve())
+            for track in cue_track_files(path):
+                tracks_in_cues.add(track.resolve())
 
     result = {}
     for path in files:
@@ -205,43 +264,58 @@ def organise(root):
             continue
 
         system = (
-            detect_by_folder(path, root)
+            overrides.get(path.relative_to(root).as_posix())
+            or detect_by_folder(path, root)
             or detect_by_extension(path)
             or detect_by_cue(path)
             or detect_by_zip(path)
             or detect_by_content(path)
             or "unidentified"
-        
-        ) 
+        )
         result.setdefault(system, []).append(path)
     return result
 
 
-
-    
 def print_report(result, root):
     """Print the files grouped by system."""
     for system in sorted(result):
         files = result[system]
         print(f"{system} ({len(files)})")
         for path in files:
-            print(f" {path.relative_to(root)}")
+            print(f"  {path.relative_to(root)}")
+
 
 def main():
-    if len(sys.argv) != 2:
-        print("Usage: rom_organiser.py <roms folder>")
-        sys.exist(1)
+    parser = argparse.ArgumentParser(description="SkullOS ROM organiser")
+    parser.add_argument("roms", help="folder that holds the ROMs")
+    parser.add_argument(
+        "--set",
+        nargs=2,
+        metavar=("FILE", "SYSTEM"),
+        help="choose the system for a file (path relative to the ROM folder)",
+    )
+    parser.add_argument(
+        "--unidentified",
+        action="store_true",
+        help="only list files without a system",
+    )
+    args = parser.parse_args()
 
-    root = Path(sys.argv[1]).expanduser()
+    root = Path(args.roms).expanduser()
     if not root.is_dir():
-       print(f'Not a folder: {root}')
-       sys.exit(1)
+        print(f"Not a folder: {root}")
+        sys.exit(1)
 
-    print_report(organise(root), root)
+    if args.set:
+        file_name, system = args.set
+        set_override(root, file_name, system)
+        return
+
+    result = organise(root)
+    if args.unidentified:
+        result = {"unidentified": result.get("unidentified", [])}
+    print_report(result, root)
 
 
 if __name__ == "__main__":
     main()
-
-
-
