@@ -284,6 +284,24 @@ def print_report(result, root):
         for path in files:
             print(f"  {path.relative_to(root)}")
 
+def build_game_list(result, root):
+    """Turn the result into one list of games, sorted by name."""
+    games = []
+    for system, files in result.items():
+        for path in files:
+            games.append({
+                "name":path.stem,
+                "system": system,
+                "path": path.relative_to(root).as_posix(),
+            })
+def print_json(result, root):
+    """Print the result as JSON for the SkullOS interface."""
+    counts = {system: len(files) for system, files in sorted(result.items())}
+    data = {
+        "systems": counts,
+        "games": build_game_list(result, root),
+    }
+    print(json.dumps(data, indent=2))
 
 def main():
     parser = argparse.ArgumentParser(description="SkullOS ROM organiser")
@@ -299,6 +317,13 @@ def main():
         action="store_true",
         help="only list files without a system",
     )
+    
+    parser.add_argument(
+    "--json",
+    action="store_true",
+    help="print the reult as JSON for the interface",
+    )
+    
     args = parser.parse_args()
 
     root = Path(args.roms).expanduser()
@@ -314,8 +339,10 @@ def main():
     result = organise(root)
     if args.unidentified:
         result = {"unidentified": result.get("unidentified", [])}
-    print_report(result, root)
-
+    if args.json:
+        print_json(result, root)
+    else:
+        print_report(result, root)
 
 if __name__ == "__main__":
     main()
