@@ -11,6 +11,7 @@ import json
 import sys
 import zipfile
 from pathlib import Path
+import re
 
 # Extensions that belong to exactly one system.
 # Key: extension (lowercase, with the dot). Value: system id.
@@ -89,6 +90,12 @@ KNOWN_SYSTEMS = (
     | set(FOLDER_ALIASES.values())
     | {system for _, system in DISC_SIGNATURES}
 )
+
+# Matches tags like "(USA)", "(Rev 1)" or "[!]" in file names.
+NAME_TAGS = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
+
+# Tags that must stay in the name, like "(Disc 1)", "(Disk 2 of 3)" or "(CD 1)".
+DISC_TAG = re.compile(r"(disc|disk|cd)\s*\d+", re.IGNORECASE)
 
 
 def detect_by_extension(path):
@@ -275,7 +282,6 @@ def organise(root):
         result.setdefault(system, []).append(path)
     return result
 
-
 def print_report(result, root):
     """Print the files grouped by system."""
     for system in sorted(result):
@@ -283,6 +289,22 @@ def print_report(result, root):
         print(f"{system} ({len(files)})")
         for path in files:
             print(f"  {path.relative_to(root)}")
+def keep_disc_tags(match):
+    """Used by clean_name: keep disc tags, remove every other tag."""
+    tag = match.group(0)
+    if DISC_TAG.search(tag):
+        return tag
+    return ""
+
+
+def clean_name(stem):
+    """Remove region and version tags but keep disc numbers.
+
+    'Final Fantasy VII (USA) (Disc 1)' -> 'Final Fantasy VII (Disc 1)'
+    """
+    cleaned = NAME_TAGS.sub(keep_disc_tags, stem)
+    cleaned = " ".join(cleaned.split())
+    return cleaned or stem
 
 def build_game_list(result, root):
     """Turn the result into one list of games, sorted by name."""
@@ -290,10 +312,13 @@ def build_game_list(result, root):
     for system, files in result.items():
         for path in files:
             games.append({
-                "name":path.stem,
+                "name":clean_name(path.stem),
                 "system": system,
                 "path": path.relative_to(root).as_posix(),
             })
+    games.sort(key=lambda game: game["name"].lower())
+    return games
+
 def print_json(result, root):
     """Print the result as JSON for the SkullOS interface."""
     counts = {system: len(files) for system, files in sorted(result.items())}
