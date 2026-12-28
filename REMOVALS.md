@@ -7,7 +7,7 @@ Each change lives in its own branch until it has been built and tested on the R3
 | --- | --- | --- | --- | --- | --- |
 | Nintendo DS and DSiWare | `projects/ROCKNIX/packages/virtual/emulators/package.mk` | 24, 34, 40, 42, 952-1036 | Removed | `remove-nds-duckstation` | No |
 | DuckStation | `projects/ROCKNIX/packages/virtual/emulators/package.mk` | 11, 1173 | Removed | `remove-nds-duckstation` | No |
-| PortMaster | `projects/ROCKNIX/packages/virtual/emulators/package.mk` | 34, 1662-1664 | Removed from the build, menu entry still to be removed | `remove-portmaster` | No |
+| PortMaster | `projects/ROCKNIX/packages/virtual/emulators/package.mk` | 34, 1662-1664 | Removed | `remove-portmaster` | No |
 | Moonlight | `projects/ROCKNIX/packages/virtual/emulators/package.mk` | 11, 1685-1687 | Removed | `remove-moonlight` | No |
 | Music player (gmu), m8c | `projects/ROCKNIX/packages/virtual/image/package.mk` | ~26 | Removed | `remove-music-player` | No |
 | HTTP server, ZeroTier, WireGuard | `distributions/ROCKNIX/options` | ~90-99 | Disabled | `remove-network-services` | No |
