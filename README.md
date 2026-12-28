@@ -5,10 +5,9 @@ built as a study and portfolio project.
 
 Goals
 - Keep only what is needed to emulate games, plus Wi-Fi and Bluetooth
-- Simple setup: flash with balenaEtcher, copy BIOS and ROMs, play
-- Automatic ROM organiser: drop all ROMs in one folder or use your own folders
+- Flash with balenaEtcher, copy BIOS and ROMs, play
+- Drop all ROMs in one folder or use your own folders
 
-Status
 Early planning. Not distributed.
 
 Credits
