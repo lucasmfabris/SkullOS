@@ -1656,12 +1656,8 @@ makeinstall_target() {
   add_es_system palm
 
   ### GamePark GP32
-  # add_emu_core gp32 retroarch mame true
-  # add_es_system gp32
-
-  ### PC Ports
-  add_emu_core ports portmaster portmaster true
-  add_es_system ports
+  add_emu_core gp32 retroarch mame true
+  add_es_system gp32
 
   ### Windows
   add_emu_core windows wine wine true
