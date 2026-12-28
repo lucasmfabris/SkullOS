@@ -8,7 +8,7 @@ PKG_SECTION="emulation" # Do not change to virtual or makeinstall_target will no
 PKG_LONGDESC="Emulation metapackage."
 PKG_TOOLCHAIN="manual"
 
-PKG_EMUS="amiberry duckstation-sa flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
+PKG_EMUS="amiberry flycast-sa gzdoom-sa hatarisa hypseus-singe moonlight mupen64plus-sa openbor pico-8   \
           ppsspp-sa scummvm-sa touchhle-sa vice-sa wine"
 
 EMUS_32BIT=""
@@ -21,7 +21,7 @@ LIBRETRO_CORES="81-lr a5200-lr arduous-lr armgba-lr atari800-lr b2-lr beetle-gba
                 easyrpg-lr emuscv-lr fake08-lr fbalpha2012-lr fbalpha2019-lr fbneo-lr fceumm-lr flycast-lr fmsx-lr                      \
                 freeintv-lr freej2me-lr fuse-lr gambatte-lr gearboy-lr gearcoleco-lr geargrafx-lr gearlynx-lr gearsystem-lr             \
                 geolith-lr genesis-plus-gx-lr genesis-plus-gx-wide-lr gw-lr handy-lr hatari-lr idtech-lr jaxe-lr mame-lr                \
-                mame2003-plus-lr mame2010-lr mame2015-lr melonds-lr melonds-ds-lr mesen-lr mesen-s-lr mgba-lr minivmac-lr mojozork-lr   \
+                mame2003-plus-lr mame2010-lr mame2015-lr mesen-lr mesen-s-lr mgba-lr minivmac-lr mojozork-lr   \
                 mu-lr mupen64plus-nx-lr neocd_lr nestopia-lr np2kai-lr o2em-lr opera-lr parallel-n64-lr pcsx_rearmed-lr                 \
                 picodrive-lr pokemini-lr potator-lr prboom-lr prosystem-lr puae-lr puae2021-lr px68k-lr quasi88-lr quicknes-lr race-lr  \
                 same_cdi-lr sameboy-lr sameduck-lr scummvm-lr skyemu-lr smsplus-gx-lr snes9x-lr snes9x2002-lr snes9x2005_plus-lr        \
@@ -31,15 +31,15 @@ LIBRETRO_CORES="81-lr a5200-lr arduous-lr armgba-lr atari800-lr b2-lr beetle-gba
 ### aarch64 libretro and sa cores
 if [ "${ARCH}" = "aarch64" ]; then
   LIBRETRO_CORES+=" flycast2021-lr ppsspp-lr"
-  PKG_EMUS+=" box64 dsperate-sa portmaster yabasanshiro-pirry-sa"
+  PKG_EMUS+=" box64 portmaster yabasanshiro-pirry-sa"
 fi
 
 ### Emulators or cores for specific devices
 case "${DEVICE}" in
   H700|RK3326)
-    [ "${ENABLE_32BIT}" == "true" ] && EMUS_32BIT="box86 desmume-lr gpsp-lr pcsx_rearmed-lr yabadabadoo-lr"
+    [ "${ENABLE_32BIT}" == "true" ] && EMUS_32BIT="box86 gpsp-lr pcsx_rearmed-lr yabadabadoo-lr"
     PKG_DEPENDS_TARGET+=" common-shaders glsl-shaders"
-    PKG_EMUS+=" drastic-sa mednafen"
+    PKG_EMUS+=" mednafen"
     LIBRETRO_CORES+=" uae4arm-lr"
     ;;
   RK3399)
@@ -949,91 +949,6 @@ makeinstall_target() {
   esac
   add_es_system n64dd
 
-  ### Nintendo DS
-  case ${DEVICE} in
-    H700|RK3326)
-      add_emu_core nds drastic drastic-sa true
-      add_emu_core nds retroarch melonds false
-      add_emu_core nds retroarch melondsds false
-      add_emu_core nds retroarch desmume false
-      add_emu_core nds retroarch skyemu false
-      add_emu_core nds dsperate dsperate-sa false
-      ;;
-    RK3399|RK3566|RK3576|RK3588|SM6115)
-      add_emu_core nds drastic drastic-sa true
-      add_emu_core nds retroarch melonds false
-      add_emu_core nds retroarch melondsds false
-      add_emu_core nds melonds melonds-sa false
-      add_emu_core nds retroarch desmume false
-      add_emu_core nds retroarch skyemu false
-      add_emu_core nds dsperate dsperate-sa false
-      install_script "Start MelonDS.sh"
-      ;;
-    SM4450|SM6450|SM8250|SM8550|SDM845)
-      add_emu_core nds melonds melonds-sa true
-      add_emu_core nds drastic drastic-sa false
-      add_emu_core nds skyemu skyemu-sa false
-      add_emu_core nds retroarch melonds false
-      add_emu_core nds retroarch melondsds false
-      add_emu_core nds retroarch desmume false
-      add_emu_core nds retroarch skyemu false
-      add_emu_core nds dsperate dsperate-sa false
-      install_script "Start MelonDS.sh"
-      ;;
-    SM8650|SM8750)
-      add_emu_core nds melonds melonds-sa true
-      add_emu_core nds skyemu skyemu-sa false
-      add_emu_core nds retroarch melonds false
-      add_emu_core nds retroarch melondsds false
-      add_emu_core nds retroarch skyemu false
-      add_emu_core nds dsperate dsperate-sa false
-      install_script "Start MelonDS.sh"
-      ;;
-    AMD64)
-      add_emu_core nds melonds melonds-sa true
-      add_emu_core nds skyemu skyemu-sa false
-      add_emu_core nds retroarch melonds false
-      add_emu_core nds retroarch melondsds false
-      add_emu_core nds retroarch skyemu false
-      install_script "Start MelonDS.sh"
-      ;;
-    S922X)
-      add_emu_core nds drastic drastic-sa true
-      add_emu_core nds retroarch melonds false
-      add_emu_core nds retroarch melondsds false
-      add_emu_core nds melonds melonds-sa false
-      add_emu_core nds retroarch skyemu false
-      add_emu_core nds dsperate dsperate-sa false
-      install_script "Start MelonDS.sh"
-      ;;
-    *)
-      add_emu_core nds drastic drastic-sa true
-      add_emu_core nds retroarch melonds false
-      add_emu_core nds retroarch melondsds false
-      add_emu_core nds retroarch skyemu false
-      add_emu_core nds dsperate dsperate-sa false
-      ;;
-  esac
-  add_es_system nds
-
-  ### Nintendo DSiWare
-  case ${DEVICE} in
-    H700|RK3326)
-      add_emu_core ndsiware retroarch melondsds true
-      add_emu_core ndsiware dsperate dsperate-sa false
-      ;;
-    AMD64)
-      add_emu_core ndsiware retroarch melondsds true
-      add_emu_core ndsiware melonds melonds-sa false
-      ;;
-    *)
-      add_emu_core ndsiware retroarch melondsds true
-      add_emu_core ndsiware melonds melonds-sa false
-      add_emu_core ndsiware dsperate dsperate-sa false
-      ;;
-  esac
-  add_es_system ndsiware
-
   ### Nintendo NES
   add_emu_core nes retroarch nestopia true
   add_emu_core nes retroarch fceumm false
@@ -1170,7 +1085,6 @@ makeinstall_target() {
       add_emu_core psx retroarch beetle_psx false
       add_emu_core psx mednafen psx false
   esac
-  add_emu_core psx duckstation duckstation-sa false
   add_emu_core psx retroarch swanstation false
   add_es_system psx
 
