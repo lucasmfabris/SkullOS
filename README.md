@@ -16,7 +16,7 @@ Early development. No image has been built yet. Not distributed.
 | Path | What it is |
 | --- | --- |
 | [`tools/rom-organiser/`](tools/rom-organiser/) | Python tool that detects which system each ROM belongs to, with automated tests |
-| [`tools/licence-audit/`](tools/licence-audit/) | Python tool that reports the licence of the 145 emulator packages in the RK3326 build |
+| [`tools/licence-audit/`](tools/licence-audit/) | Python tool that reports the licence of the 15 emulator packages in the RK3326 build |
 | [`tools/licence-audit/LICENCES.md`](tools/licence-audit/LICENCES.md) | The licence report and the decision for each package |
 | [`REMOVALS.md`](REMOVALS.md) | Map of the ROCKNIX packages removed in SkullOS |
 | `projects/ROCKNIX/` | Device and package definitions inherited from ROCKNIX |
