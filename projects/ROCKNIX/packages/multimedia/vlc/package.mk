@@ -38,7 +38,7 @@ pre_configure_target() {
             --enable-vlc \
             --enable-x264"
 
-  DISABLED_FEATURES="--disable-dependency-tracking \
+  DISABLED_FEATURES="--disable-dependency-tracking --disable-gst-decode \
             --without-contrib \
             --disable-alsa \
             --disable-nls \

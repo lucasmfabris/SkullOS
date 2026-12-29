@@ -11,4 +11,4 @@ if [ "${PIPEWIRE}" = yes ]; then
   PKG_CONFIGURE_OPTS_TARGET="${PKG_CONFIGURE_OPTS_TARGET} --with-default-audio=pulse --with-audio=pulse"
 fi
 
-unset PKG_CONFIGURE_OPTS_TARGET
+PKG_CONFIGURE_OPTS_TARGET="--with-audio=alsa"
