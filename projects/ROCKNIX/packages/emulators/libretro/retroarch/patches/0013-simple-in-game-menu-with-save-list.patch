@@ -1,0 +1,818 @@
+Simple in-game menu for kiosk mode
+
+With kiosk_mode_enable the quick menu becomes the only menu over a running
+game: continue, save, load, delete, and disc options for multi-disc games.
+
+- Saving always takes a slot above every existing one when
+  savestate_max_keep is 0, so no save state is ever replaced.
+- Loading and deleting list the save states that exist, with their date.
+  Deleting asks first: A confirms, B cancels.
+- The menu always opens at the top, and B on it returns to the game.
+- Ozone is drawn in plain black and white, without entry icons and footer,
+  with taller rows. Notifications are black and white too, and their size
+  no longer depends on the sidebar width of the menu.
+- Shorter Brazilian Portuguese wording.
+
+diff --git a/command.c b/command.c
+index caa5071..2cbcd57 100644
+--- a/command.c
++++ b/command.c
+@@ -6831,6 +6831,35 @@ int command_event_get_next_savestate_auto_index(settings_t *settings)
+ {
+    unsigned savestate_max_keep = settings->uints.savestate_max_keep;
+    int new_state_slot          = settings->ints.state_slot + 1;
++
++   /* Without a limit there is nothing to rotate: always use a slot above
++    * every existing one, so a save never replaces an older one even
++    * after an older slot has been loaded. */
++   if (savestate_max_keep == 0)
++   {
++      static char last_name[PATH_MAX_LENGTH];
++      static int  last_slot      = -1;
++      const char *name_savestate = runloop_state_get_ptr()->name.savestate;
++      int slots[2];
++      size_t i;
++      size_t num                 = command_event_list_savestates(slots, 2);
++
++      new_state_slot             = 0;
++      for (i = 0; i < num; i++)
++         if (slots[i] >= new_state_slot)
++            new_state_slot       = slots[i] + 1;
++
++      /* States are written in the background: the previous one may not
++       * be on disk yet */
++      if (     string_is_equal(last_name, name_savestate)
++            && last_slot >= new_state_slot)
++         new_state_slot          = last_slot + 1;
++
++      strlcpy(last_name, name_savestate, sizeof(last_name));
++      last_slot                  = new_state_slot;
++      return new_state_slot;
++   }
++
+    /* If previous save was above the wraparound range, or it overflows,
+       return to the start of the range. */
+    if (     (savestate_max_keep > 0)
+@@ -6839,6 +6868,82 @@ int command_event_get_next_savestate_auto_index(settings_t *settings)
+    return new_state_slot;
+ }
+ 
++static int command_savestate_slot_cmp(const void *a, const void *b)
++{
++   int slot_a = *(const int*)a;
++   int slot_b = *(const int*)b;
++   if (slot_a == slot_b)
++      return 0;
++   /* Automatic save first, then the most recent slots */
++   if (slot_a < 0)
++      return -1;
++   if (slot_b < 0)
++      return 1;
++   return (slot_a > slot_b) ? -1 : 1;
++}
++
++size_t command_event_list_savestates(int *slots, size_t max)
++{
++   size_t i, base_len;
++   char state_base[NAME_MAX_LENGTH];
++   char state_dir[DIR_MAX_LENGTH];
++   size_t num                   = 0;
++   int *found                   = NULL;
++   struct string_list *dir_list = NULL;
++   const char *name_savestate   = runloop_state_get_ptr()->name.savestate;
++
++   if (!*name_savestate)
++      return 0;
++
++   fill_pathname_basedir(state_dir, name_savestate, sizeof(state_dir));
++   fill_pathname_base(state_base, name_savestate, sizeof(state_base));
++   base_len = strlen(state_base);
++
++   if (!(dir_list = dir_list_new_special(state_dir,
++               DIR_LIST_PLAIN, NULL, true)))
++      return 0;
++
++   if (     dir_list->size > 0
++         && (found = (int*)malloc(dir_list->size * sizeof(*found))))
++   {
++      for (i = 0; i < dir_list->size; i++)
++      {
++         const char *suffix = NULL;
++         const char *digit  = NULL;
++         const char *name   = path_basename_nocompression(
++               dir_list->elems[i].data);
++
++         if (!name || strncmp(name, state_base, base_len))
++            continue;
++
++         suffix = name + base_len;
++
++         if (string_is_equal(suffix, ".auto"))
++         {
++            found[num++] = -1;
++            continue;
++         }
++
++         /* No suffix is slot 0; anything but a plain number is not a
++          * state (thumbnails, backups) */
++         for (digit = suffix; ISDIGIT((unsigned char)*digit); digit++);
++         if (*digit == '\0' && (digit - suffix) < 6)
++            found[num++] = (int)string_to_unsigned(suffix);
++      }
++
++      if (num > 1)
++         qsort(found, num, sizeof(*found), command_savestate_slot_cmp);
++      if (num > max)
++         num = max;
++      if (num > 0)
++         memcpy(slots, found, num * sizeof(*slots));
++      free(found);
++   }
++
++   dir_list_free(dir_list);
++   return num;
++}
++
+ /**
+  * Determines most recent savestate slot in case of content load.
+  *
+diff --git a/command.h b/command.h
+index 726ca96..86bcfb2 100644
+--- a/command.h
++++ b/command.h
+@@ -479,6 +479,16 @@ void command_event_set_savestate_auto_index(
+ int command_event_get_next_savestate_auto_index(
+       settings_t *settings);
+ 
++/**
++ * Lists the save states of the current content that exist on disk.
++ *
++ * @param slots Filled with slot numbers, automatic save (-1) first,
++ *              then from the highest slot to the lowest.
++ * @param max   Capacity of \c slots.
++ * @return Number of slots written.
++ */
++size_t command_event_list_savestates(int *slots, size_t max);
++
+ void command_event_set_replay_auto_index(
+       settings_t *settings);
+ 
+diff --git a/gfx/gfx_display.c b/gfx/gfx_display.c
+index 4252cad..0317c51 100644
+--- a/gfx/gfx_display.c
++++ b/gfx/gfx_display.c
+@@ -253,6 +253,7 @@ float gfx_display_get_dpi_scale(
+    static float last_menu_scale_factor                 = 0.0f;
+    static enum menu_driver_id_type last_menu_driver_id = MENU_DRIVER_ID_UNKNOWN;
+    static float adjusted_scale                         = 1.0f;
++   static bool last_is_widget                          = false;
+    settings_t *settings                                = (settings_t*)settings_data;
+ #ifdef HAVE_GFX_WIDGETS
+    bool gfx_widget_scale_auto                          = settings->bools.menu_widget_scale_auto;
+@@ -310,12 +311,13 @@ float gfx_display_get_dpi_scale(
+    /* Adjusted scale calculation may also be slow, so
+     * only update if something changes */
+    if (    scale_updated
++       || (is_widget              != last_is_widget)
+        || (menu_scale_factor      != last_menu_scale_factor)
+        || (p_disp->menu_driver_id != last_menu_driver_id))
+    {
+       adjusted_scale            = scale * menu_scale_factor;
+ #ifdef HAVE_OZONE
+-      if (p_disp->menu_driver_id == MENU_DRIVER_ID_OZONE)
++      if (p_disp->menu_driver_id == MENU_DRIVER_ID_OZONE && !is_widget)
+       {
+          /* Ozone's sidebar may take a third of the screen and no
+           * more, so the scale is capped at whatever puts it there. */
+@@ -327,6 +329,7 @@ float gfx_display_get_dpi_scale(
+ #endif
+       adjusted_scale            = (adjusted_scale > 0.0001f) ? adjusted_scale : 1.0f;
+       last_menu_scale_factor    = menu_scale_factor;
++      last_is_widget            = is_widget;
+       last_menu_driver_id       = p_disp->menu_driver_id;
+    }
+ 
+diff --git a/gfx/gfx_widgets.h b/gfx/gfx_widgets.h
+index 2049775..ee79c61 100644
+--- a/gfx/gfx_widgets.h
++++ b/gfx/gfx_widgets.h
+@@ -48,19 +48,19 @@
+ #define HOURGLASS_INTERVAL             5000
+ #define HOURGLASS_DURATION             1000
+ 
+-#define TEXT_COLOR_INFO   0xEEEEEEFF
++#define TEXT_COLOR_INFO   0xFFFFFFFF
+ #define TEXT_COLOR_FAINT  0x888888FF
+ 
+ #define BG_COLOR_BLACK    0x000000
+ #define BG_COLOR_WHITE    0xFFFFFF
+-#define BG_COLOR_DEFAULT  0x161616
++#define BG_COLOR_DEFAULT  0x000000
+ #define BG_COLOR_PROGRESS 0x323232
+-#define BG_COLOR_MARGIN   0xBBBBBB
++#define BG_COLOR_MARGIN   0xFFFFFF
+ 
+-#define ICON_COLOR_RED    0xD82020
+-#define ICON_COLOR_GREEN  0x20D820
+-#define ICON_COLOR_BLUE   0x208BD8
+-#define ICON_COLOR_YELLOW 0xD8BA20
++#define ICON_COLOR_RED    0xFFFFFF
++#define ICON_COLOR_GREEN  0xFFFFFF
++#define ICON_COLOR_BLUE   0xFFFFFF
++#define ICON_COLOR_YELLOW 0xFFFFFF
+ 
+ RETRO_BEGIN_DECLS
+ 
+diff --git a/menu/cbs/menu_cbs_cancel.c b/menu/cbs/menu_cbs_cancel.c
+index 9deb3cc..085c7b9 100644
+--- a/menu/cbs/menu_cbs_cancel.c
++++ b/menu/cbs/menu_cbs_cancel.c
+@@ -21,6 +21,7 @@
+ #include "../menu_driver.h"
+ #include "../menu_cbs.h"
+ #include "../../audio/audio_driver.h"
++#include "../../command.h"
+ #include "../../configuration.h"
+ #include "../../msg_hash.h"
+ #ifdef HAVE_CHEATS
+@@ -51,6 +52,17 @@ int action_cancel_pop_default(const char *path,
+ 
+    menu_entries_get_last_stack(NULL, &menu_label, &menu_type, NULL, NULL);
+ 
++   /* In kiosk mode the quick menu is the only menu shown over a
++    * running game, so going back from it returns to the game */
++   if (     config_get_ptr()->bools.kiosk_mode_enable
++         && menu_label
++         && string_is_equal(menu_label, MENU_ENUM_LABEL_CONTENT_SETTINGS_STR)
++         && menu_is_running_quick_menu())
++   {
++      command_event(CMD_EVENT_RESUME, NULL);
++      return 0;
++   }
++
+    /* Check whether search terms have been set
+     * > If so, check whether this is a menu list
+     *   with 'search filter' support
+@@ -100,6 +112,15 @@ static int action_cancel_state_slot_run(const char *path,
+    struct menu_state *menu_st  = menu_state_get_ptr();
+    runloop_state_t *runloop_st = runloop_state_get_ptr();
+ 
++   /* Answers "no" to a pending deletion and stays in the list */
++   if (menu_st->driver_data->state_list_confirm)
++   {
++      menu_st->driver_data->state_list_confirm = false;
++      menu_st->flags |=  MENU_ST_FLAG_ENTRIES_NEED_REFRESH;
++      menu_st->flags &= ~MENU_ST_FLAG_PREVENT_POPULATE;
++      return 0;
++   }
++
+    if (!(runloop_st->flags & RUNLOOP_FLAG_CORE_RUNNING))
+       command_event(CMD_EVENT_UNLOAD_CORE, NULL);
+ 
+diff --git a/menu/cbs/menu_cbs_ok.c b/menu/cbs/menu_cbs_ok.c
+index d64d32a..08ce62b 100644
+--- a/menu/cbs/menu_cbs_ok.c
++++ b/menu/cbs/menu_cbs_ok.c
+@@ -8810,12 +8810,86 @@ static int action_ok_contentless_core_run(const char *path,
+    return 0;
+ }
+ 
++/* Opens the list of existing save states over the running content */
++static int action_ok_state_list(const char *path,
++      const char *label, unsigned type, size_t idx, size_t entry_idx)
++{
++   menu_handle_t *menu = menu_state_get_ptr()->driver_data;
++
++   if (!menu)
++      return -1;
++
++   menu->state_list_delete  = (type == MENU_SETTING_ACTION_STATE_LIST_DELETE);
++   menu->state_list_confirm = false;
++
++   return generic_action_ok_displaylist_push(path, NULL,
++         MENU_ENUM_LABEL_STATE_SLOT_RUN_STR, type, idx, entry_idx,
++         ACTION_OK_DL_SAVESTATE_LIST);
++}
++
++static int action_ok_state_list_entry(const char *path,
++      const char *label, unsigned type, size_t idx, size_t entry_idx)
++{
++   char state_path[PATH_MAX_LENGTH];
++   int slots[1];
++   settings_t *settings       = config_get_ptr();
++   struct menu_state *menu_st = menu_state_get_ptr();
++   menu_handle_t *menu        = menu_st->driver_data;
++   int slot                   = (int)entry_idx - 1;
++
++   if (!menu->state_list_delete)
++   {
++      configuration_set_int(settings, settings->ints.state_slot, slot);
++      return action_ok_load_state(path, label, type, idx, entry_idx);
++   }
++
++   menu_st->flags |=  MENU_ST_FLAG_ENTRIES_NEED_REFRESH;
++   menu_st->flags &= ~MENU_ST_FLAG_PREVENT_POPULATE;
++
++   /* The first press asks, the second one on the same entry deletes */
++   if (     !menu->state_list_confirm
++         || menu->state_list_confirm_entry != entry_idx)
++   {
++      menu->state_list_confirm       = true;
++      menu->state_list_confirm_entry = entry_idx;
++      return 0;
++   }
++
++   menu->state_list_confirm = false;
++
++   if (     !runloop_get_savestate_path(state_path, sizeof(state_path), slot)
++         || filestream_delete(state_path) != 0)
++   {
++      RARCH_ERR("[State] Could not delete \"%s\".\n", state_path);
++      return -1;
++   }
++   RARCH_LOG("[State] Deleted \"%s\".\n", state_path);
++   strlcat(state_path, ".png", sizeof(state_path));
++   filestream_delete(state_path);
++
++   /* The load hotkey must not point to a slot that is gone */
++   if (     settings->ints.state_slot == slot
++         && command_event_list_savestates(slots, 1) > 0)
++      configuration_set_int(settings, settings->ints.state_slot, slots[0]);
++
++   /* The last entry of the list is gone: move up to the one before */
++   if (idx > 0 && idx + 1 >= MENU_LIST_GET_SELECTION(
++            menu_st->entries.list, 0)->size)
++      menu_st->selection_ptr = idx - 1;
++
++   return 0;
++}
++
+ static int action_ok_state_slot_run(const char *path,
+       const char *label, unsigned type, size_t idx, size_t entry_idx)
+ {
+    struct menu_state *menu_st = menu_state_get_ptr();
+    size_t new_selection_ptr   = 0;
+ 
++   if (     config_get_ptr()->bools.kiosk_mode_enable
++         && (runloop_state_get_ptr()->flags & RUNLOOP_FLAG_CORE_RUNNING))
++      return action_ok_state_list_entry(path, label, type, idx, entry_idx);
++
+    menu_entries_pop_stack(&new_selection_ptr, 0, 0);
+    menu_st->selection_ptr     = 0;
+ 
+@@ -11013,6 +11087,10 @@ static int menu_cbs_init_bind_ok_compare_type(menu_file_list_cbs_t *cbs,
+          case MENU_SETTING_ACTION_STATE_SLOT_RUN:
+             BIND_ACTION_OK(cbs, action_ok_state_slot_run);
+             break;
++         case MENU_SETTING_ACTION_STATE_LIST_LOAD:
++         case MENU_SETTING_ACTION_STATE_LIST_DELETE:
++            BIND_ACTION_OK(cbs, action_ok_state_list);
++            break;
+          default:
+             return -1;
+       }
+diff --git a/menu/cbs/menu_cbs_title.c b/menu/cbs/menu_cbs_title.c
+index 24a78bf..506f4b3 100644
+--- a/menu/cbs/menu_cbs_title.c
++++ b/menu/cbs/menu_cbs_title.c
+@@ -406,6 +406,12 @@ static int action_get_title_from_enum(
+    if (!e)
+       return 1;
+    title = msg_hash_to_str((enum msg_hash_enums)e->title);
++   if (e->label == MENU_ENUM_LABEL_STATE_SLOT_RUN)
++   {
++      const menu_handle_t *menu = menu_state_get_ptr()->driver_data;
++      if (menu && menu->state_list_delete)
++         title = menu_state_list_text(MENU_STATE_LIST_TEXT_DELETE);
++   }
+    switch (e->variant)
+    {
+       case TITLE_VARIANT_FILL:
+diff --git a/menu/drivers/ozone.c b/menu/drivers/ozone.c
+index b18aa11..7363866 100644
+--- a/menu/drivers/ozone.c
++++ b/menu/drivers/ozone.c
+@@ -145,7 +145,8 @@
+ #else
+ /* <EM SPACE><BULLET><EM SPACE>
+  * UCN equivalent: "\u2003\u2022\u2003" */
+-#define OZONE_TICKER_SPACER           "\xE2\x80\x83\xE2\x80\xA2\xE2\x80\x83"
++/* Plain characters: small fonts lack the em space and the bullet */
++#define OZONE_TICKER_SPACER           TICKER_SPACER_DEFAULT
+ #endif
+ 
+ #define OZONE_WIGGLE_DURATION         15
+@@ -971,7 +972,7 @@ static const float ozone_sidebar_gradient_bottom_solarized_light[16]        = {
+ };
+ 
+ static const float ozone_sidebar_background_gray_dark[16]                   =
+-   COLOR_HEX_TO_FLOAT(0x101010, 0.0f);
++   COLOR_HEX_TO_FLOAT(0x000000, 0.0f);
+ 
+ static const float ozone_sidebar_background_gray_light[16]                  =
+    COLOR_HEX_TO_FLOAT(0x202020, 0.0f);
+@@ -1063,7 +1064,7 @@ static const float ozone_sidebar_background_purple_rain[16] = {
+ };
+ 
+ static const float ozone_background_libretro_running_gray_dark[16]          =
+-   COLOR_HEX_TO_FLOAT(0x101010, 1.0f);
++   COLOR_HEX_TO_FLOAT(0x000000, 1.0f);
+ 
+ static const float ozone_background_libretro_running_gray_light[16]         =
+    COLOR_HEX_TO_FLOAT(0x202020, 1.0f);
+@@ -1160,6 +1161,9 @@ static const float ozone_background_libretro_running_purple_rain[16] = {
+ 
+ static const float ozone_border_gray[16]                 = COLOR_HEX_TO_FLOAT(0x303030, 1.0f);
+ 
++static const float ozone_border_white[16] =
++   COLOR_HEX_TO_FLOAT(0xFFFFFF, 1.0f);
++
+ static const float ozone_border_0_light[16]              = COLOR_HEX_TO_FLOAT(0x50EFD9, 1.00);
+ static const float ozone_border_1_light[16]              = COLOR_HEX_TO_FLOAT(0x0DB6D5, 1.00);
+ 
+@@ -1609,24 +1613,24 @@ static ozone_theme_t ozone_theme_solarized_light = {
+ 
+ static ozone_theme_t ozone_theme_gray_dark = {
+    /* Background color */
+-   COLOR_HEX_TO_FLOAT(0x101010, 1.0f),                   /* background */
++   COLOR_HEX_TO_FLOAT(0x000000, 1.0f),                   /* background */
+    ozone_background_libretro_running_gray_dark,          /* background_libretro_running */
+ 
+    /* Float colors for quads and icons */
+    COLOR_HEX_TO_FLOAT(0x000000, 0.0f),                   /* header_footer_separator */
+    COLOR_HEX_TO_FLOAT(0xFFFFFF, 1.0f),                   /* text */
+-   COLOR_HEX_TO_FLOAT(0x303030, 1.0f),                   /* selection */
+-   COLOR_HEX_TO_FLOAT(0x303030, 1.0f),                   /* selection_border */
+-   COLOR_HEX_TO_FLOAT(0x101010, 1.0f),                   /* entries_border */
++   COLOR_HEX_TO_FLOAT(0x000000, 1.0f),                   /* selection */
++   COLOR_HEX_TO_FLOAT(0xFFFFFF, 1.0f),                   /* selection_border */
++   COLOR_HEX_TO_FLOAT(0x000000, 1.0f),                   /* entries_border */
+    COLOR_HEX_TO_FLOAT(0xFFFFFF, 1.0f),                   /* entries_icon */
+    COLOR_HEX_TO_FLOAT(0xFFFFFF, 1.0f),                   /* text_selected */
+-   COLOR_HEX_TO_FLOAT(0x202020, 1.0f),                   /* message_background */
++   COLOR_HEX_TO_FLOAT(0x000000, 1.0f),                   /* message_background */
+ 
+    /* RGBA colors for text */
+-   0xC0C0C0FF,                                           /* text_rgba */
+-   0x808080FF,                                           /* text_sidebar_rgba */
++   0xFFFFFFFF,                                           /* text_rgba */
++   0xFFFFFFFF,                                           /* text_sidebar_rgba */
+    0xFFFFFFFF,                                           /* text_selected_rgba */
+-   0x606060FF,                                           /* text_sublabel_rgba */
++   0xFFFFFFFF,                                           /* text_sublabel_rgba */
+ 
+    /* Screensaver 'tint' (RGB24) */
+    0xFFFFFF,                                             /* screensaver_tint */
+@@ -1637,8 +1641,8 @@ static ozone_theme_t ozone_theme_gray_dark = {
+    ozone_sidebar_background_gray_dark,                   /* sidebar_bottom_gradient */
+ 
+    /* Fancy cursor colors */
+-   ozone_border_gray,                                    /* cursor_border_0 */
+-   ozone_border_gray,                                    /* cursor_border_1 */
++   ozone_border_white,                                   /* cursor_border_0 */
++   ozone_border_white,                                   /* cursor_border_1 */
+ 
+    {0},                                                  /* textures */
+ 
+@@ -4193,7 +4197,10 @@ static void ozone_update_savestate_thumbnail_path(void *data, unsigned i)
+                || string_is_equal(entry->label, MENU_ENUM_LABEL_STATE_SLOT_RUN_STR)
+                || string_is_equal(entry->label, MENU_ENUM_LABEL_STATE_SLOT_STR)
+                || string_is_equal(entry->label, MENU_ENUM_LABEL_LOAD_STATE_STR)
+-               || string_is_equal(entry->label, MENU_ENUM_LABEL_SAVE_STATE_STR))
++               /* In kiosk mode saving always takes a new slot: there is
++                * no picture of it yet */
++               || (     string_is_equal(entry->label, MENU_ENUM_LABEL_SAVE_STATE_STR)
++                     && !settings->bools.kiosk_mode_enable))
+          {
+             char *path = scratch->path;
+             runloop_state_t *runloop_st = runloop_state_get_ptr();
+@@ -4203,7 +4210,12 @@ static void ozone_update_savestate_thumbnail_path(void *data, unsigned i)
+             if (     _state_slot == MENU_ENUM_LABEL_STATE_SLOT
+                   || string_is_equal(entry->label, MENU_ENUM_LABEL_STATE_SLOT_RUN_STR))
+             {
+-               state_slot    = i - 1;
++               /* The list of existing states has gaps */
++               if (     settings->bools.kiosk_mode_enable
++                     && (runloop_st->flags & RUNLOOP_FLAG_CORE_RUNNING))
++                  state_slot = (int)entry->entry_idx - 1;
++               else
++                  state_slot = i - 1;
+                ozone->flags |= OZONE_FLAG_IS_STATE_SLOT;
+             }
+ 
+@@ -6549,6 +6561,9 @@ border_iterate:
+       texture = ozone_entries_icon_get_texture(ozone, icons_tex,
+             e->enum_idx, e->path, e->label, e->type, entry_selected);
+ 
++      if (video_info->menu.flags & VIDEO_MENU_FLAG_KIOSK_MODE_ENABLE)
++         texture = 0;
++
+       if (texture)
+       {
+          /* Console specific icons */
+@@ -10576,6 +10591,10 @@ static void ozone_set_layout(
+    ozone->dimensions.entry_padding_horizontal_full  = VIDEO_PX(ENTRY_PADDING_HORIZONTAL_FULL * scale_factor * padding_factor);
+    ozone->dimensions.entry_padding_vertical         = VIDEO_PX(ENTRY_PADDING_VERTICAL * scale_factor);
+    ozone->dimensions.entry_height                   = VIDEO_PX(ENTRY_HEIGHT * scale_factor);
++   /* The short kiosk lists have room for larger rows, which a larger
++    * font needs on a small screen */
++   if (settings->bools.kiosk_mode_enable)
++      ozone->dimensions.entry_height                = VIDEO_PX(ENTRY_HEIGHT * scale_factor * 1.5f);
+    ozone->dimensions.entry_spacing                  = VIDEO_PX(ENTRY_SPACING * scale_factor);
+    ozone->dimensions.entry_icon_size                = VIDEO_PX(ENTRY_ICON_SIZE * scale_factor);
+    ozone->dimensions.entry_icon_padding             = VIDEO_PX(ENTRY_ICON_PADDING * scale_factor);
+@@ -13249,15 +13268,17 @@ static void ozone_frame(void *data, video_frame_info_t *video_info)
+          timedate_enable,
+          &mymat);
+ 
+-   ozone_draw_footer(ozone,
+-         icons_tex,
+-         menu_st,
+-         p_disp,
+-         p_anim,
+-         userdata,
+-         VIDEO_SCALE_PACK(video_width, video_height),
+-         video_info,
+-         &mymat);
++   /* Kiosk mode shows plain text only: no footer and no entry icons */
++   if (!(video_info->menu.flags & VIDEO_MENU_FLAG_KIOSK_MODE_ENABLE))
++      ozone_draw_footer(ozone,
++            icons_tex,
++            menu_st,
++            p_disp,
++            p_anim,
++            userdata,
++            VIDEO_SCALE_PACK(video_width, video_height),
++            video_info,
++            &mymat);
+ 
+    /* Sidebar */
+    if (ozone->flags & OZONE_FLAG_DRAW_SIDEBAR)
+diff --git a/menu/menu_displaylist.c b/menu/menu_displaylist.c
+index 2c623aa..c088a72 100644
+--- a/menu/menu_displaylist.c
++++ b/menu/menu_displaylist.c
+@@ -28,6 +28,7 @@
+ #include <lists/dir_list.h>
+ #include <file/file_path.h>
+ #include <file/archive_file.h>
++#include <time/rtime.h>
+ #include <playlists/label_sanitization.h>
+ #include <string/stdstring.h>
+ #include <streams/file_stream.h>
+@@ -4923,6 +4924,73 @@ static int menu_displaylist_parse_horizontal_list(
+    return 0;
+ }
+ 
++/* Existing save states of the running content, newest slot first.
++ * entry_idx holds slot + 1, so that 0 is the automatic save. */
++static unsigned menu_displaylist_parse_state_list(file_list_t *list,
++      const menu_handle_t *menu)
++{
++   size_t i;
++   int slots[1000];
++   unsigned count              = 0;
++   runloop_state_t *runloop_st = runloop_state_get_ptr();
++   size_t num                  = command_event_list_savestates(slots,
++         ARRAY_SIZE(slots));
++
++   for (i = 0; i < num; i++)
++   {
++      char text[128];
++      size_t entry_idx = (size_t)(slots[i] + 1);
++
++      if (     menu->state_list_delete
++            && menu->state_list_confirm
++            && menu->state_list_confirm_entry == entry_idx)
++      {
++         if (slots[i] < 0)
++            strlcpy(text,
++                  menu_state_list_text(MENU_STATE_LIST_TEXT_CONFIRM_AUTO),
++                  sizeof(text));
++         else
++            snprintf(text, sizeof(text),
++                  menu_state_list_text(MENU_STATE_LIST_TEXT_CONFIRM_SLOT),
++                  slots[i]);
++      }
++      else
++      {
++         char path[PATH_MAX_LENGTH];
++         struct tm tm_;
++         size_t _len;
++         int64_t modified = 0;
++
++         if (slots[i] < 0)
++            _len = strlcpy(text,
++                  menu_state_list_text(MENU_STATE_LIST_TEXT_AUTO),
++                  sizeof(text));
++         else
++            _len = snprintf(text, sizeof(text),
++                  menu_state_list_text(MENU_STATE_LIST_TEXT_SLOT),
++                  slots[i]);
++
++         runloop_get_savestate_path(path, sizeof(path), slots[i]);
++         if (path_get_mtime(path, &modified) && modified > 0)
++         {
++            time_t mtime = (time_t)modified;
++            rtime_localtime(&mtime, &tm_);
++            strftime(text + _len, sizeof(text) - _len,
++                  " - %d/%m %H:%M", &tm_);
++         }
++      }
++
++      if (menu_entries_append(list, text,
++               MENU_ENUM_LABEL_STATE_SLOT_RUN_STR,
++               MSG_UNKNOWN,
++               MENU_SETTING_ACTION_STATE_SLOT_RUN,
++               0, entry_idx, NULL))
++         count++;
++   }
++
++   return count;
++}
++
+ static int menu_displaylist_parse_load_content_settings(
+       file_list_t *list, settings_t *settings,
+       bool horizontal)
+@@ -4985,7 +5053,33 @@ static int menu_displaylist_parse_load_content_settings(
+       }
+       else if (savestates_enabled)
+       {
+-         if (settings->bools.quick_menu_show_save_load_state)
++         if (     settings->bools.quick_menu_show_save_load_state
++               && settings->bools.kiosk_mode_enable)
++         {
++            /* No slot to choose: saving takes a new one, loading and
++             * deleting list the states that exist */
++            if (menu_entries_append(list,
++                     msg_hash_to_str(MENU_ENUM_LABEL_VALUE_SAVE_STATE),
++                     MENU_ENUM_LABEL_SAVE_STATE_STR,
++                     MENU_ENUM_LABEL_SAVE_STATE,
++                     MENU_SETTING_ACTION_SAVESTATE, 0, 0, NULL))
++               count++;
++
++            if (menu_entries_append(list,
++                     msg_hash_to_str(MENU_ENUM_LABEL_VALUE_LOAD_STATE),
++                     "state_list_load",
++                     MSG_UNKNOWN,
++                     MENU_SETTING_ACTION_STATE_LIST_LOAD, 0, 0, NULL))
++               count++;
++
++            if (menu_entries_append(list,
++                     menu_state_list_text(MENU_STATE_LIST_TEXT_DELETE),
++                     "state_list_delete",
++                     MSG_UNKNOWN,
++                     MENU_SETTING_ACTION_STATE_LIST_DELETE, 0, 0, NULL))
++               count++;
++         }
++         else if (settings->bools.quick_menu_show_save_load_state)
+          {
+             if (MENU_DISPLAYLIST_PARSE_SETTINGS_ENUM(list,
+                      MENU_ENUM_LABEL_STATE_SLOT, PARSE_ONLY_INT, true) == 0)
+@@ -16971,6 +17065,22 @@ static bool menu_displaylist_ctl_internal(
+                runloop_state_t *runloop_st = runloop_state_get_ptr();
+                int state_slot              = settings->ints.state_slot;
+ 
++               if (     settings->bools.kiosk_mode_enable
++                     && menu
++                     && (runloop_st->flags & RUNLOOP_FLAG_CORE_RUNNING))
++               {
++                  menu_entries_clear(info->list);
++                  count = menu_displaylist_parse_state_list(info->list, menu);
++                  if (count == 0)
++                     menu_entries_append(info->list,
++                           menu_state_list_text(MENU_STATE_LIST_TEXT_EMPTY),
++                           MENU_ENUM_LABEL_NO_ENTRIES_TO_DISPLAY_STR,
++                           MENU_ENUM_LABEL_NO_ENTRIES_TO_DISPLAY,
++                           FILE_TYPE_NONE, 0, 0, NULL);
++                  info->flags |= MD_FLAG_NEED_PUSH;
++                  break;
++               }
++
+                /* Load the core for getting the final state path for thumbnails */
+                if (playlist && !(runloop_st->flags & RUNLOOP_FLAG_CORE_RUNNING))
+                {
+diff --git a/menu/menu_driver.c b/menu/menu_driver.c
+index da959e3..45c9923 100644
+--- a/menu/menu_driver.c
++++ b/menu/menu_driver.c
+@@ -7451,6 +7451,13 @@ void retroarch_menu_running(void)
+    }
+    menu_st->input_last_time_us = cpu_features_get_time_usec();
+ 
++   /* In kiosk mode the menu always opens at the top of the quick menu,
++    * not where it was left */
++   if (     settings->bools.kiosk_mode_enable
++         && runloop_st->current_core_type != CORE_TYPE_DUMMY
++         && (runloop_st->flags & RUNLOOP_FLAG_CORE_RUNNING))
++      menu_driver_ctl(RARCH_MENU_CTL_SET_PENDING_QUICK_MENU, NULL);
++
+ #ifdef HAVE_OVERLAY
+    if (input_overlay_hide_in_menu)
+       command_event(CMD_EVENT_OVERLAY_UNLOAD, NULL);
+@@ -9616,3 +9623,31 @@ void menu_dialog_confirm(struct menu_state *menu_st)
+    menu_st->dialog_st.pending_cmd = menu_st->dialog_st.confirm_cmd;
+    menu_dialog_confirm_reset(menu_st);
+ }
++
++const char *menu_state_list_text(enum menu_state_list_text id)
++{
++#ifdef HAVE_LANGEXTRA
++   bool pt = *msg_hash_get_uint(MSG_HASH_USER_LANGUAGE)
++         == RETRO_LANGUAGE_PORTUGUESE_BRAZIL;
++#else
++   bool pt = false;
++#endif
++   switch (id)
++   {
++      case MENU_STATE_LIST_TEXT_DELETE:
++         return pt ? "Excluir jogo salvo" : "Delete Saved Game";
++      case MENU_STATE_LIST_TEXT_AUTO:
++         return pt ? "Autom\303\241tico" : "Automatic";
++      case MENU_STATE_LIST_TEXT_SLOT:
++         return "Save %d";
++      case MENU_STATE_LIST_TEXT_CONFIRM_AUTO:
++         return pt ? "Excluir? A sim, B n\303\243o"
++                   : "Delete? A yes, B no";
++      case MENU_STATE_LIST_TEXT_CONFIRM_SLOT:
++         return pt ? "Excluir %d? A sim, B n\303\243o"
++                   : "Delete %d? A yes, B no";
++      case MENU_STATE_LIST_TEXT_EMPTY:
++         return pt ? "Nenhum jogo salvo" : "No saved games";
++   }
++   return "";
++}
+diff --git a/menu/menu_driver.h b/menu/menu_driver.h
+index fa2ae21..f0952f2 100644
+--- a/menu/menu_driver.h
++++ b/menu/menu_driver.h
+@@ -325,6 +325,8 @@ enum menu_settings_type
+ 
+    MENU_SETTING_ACTION_CONTENTLESS_CORE_RUN,
+    MENU_SETTING_ACTION_STATE_SLOT_RUN,
++   MENU_SETTING_ACTION_STATE_LIST_LOAD,
++   MENU_SETTING_ACTION_STATE_LIST_DELETE,
+ 
+    MENU_SETTINGS_LAST
+ };
+@@ -495,8 +497,28 @@ typedef struct
+     * load starts at state_slot_run (-1 for Auto). Consumed by the
+     * load it was pushed with, which may run frames later. */
+    bool state_slot_run_pending;
++
++   /* List of existing save states opened from the quick menu in kiosk
++    * mode: whether it deletes instead of loading, and which entry
++    * (slot + 1) is waiting for its deletion to be confirmed. */
++   bool state_list_delete;
++   bool state_list_confirm;
++   size_t state_list_confirm_entry;
+ } menu_handle_t;
+ 
++enum menu_state_list_text
++{
++   MENU_STATE_LIST_TEXT_DELETE = 0,
++   MENU_STATE_LIST_TEXT_AUTO,
++   MENU_STATE_LIST_TEXT_SLOT,
++   MENU_STATE_LIST_TEXT_CONFIRM_AUTO,
++   MENU_STATE_LIST_TEXT_CONFIRM_SLOT,
++   MENU_STATE_LIST_TEXT_EMPTY
++};
++
++/* Wording of the list of existing save states */
++const char *menu_state_list_text(enum menu_state_list_text id);
++
+ struct menu_state
+ {
+    /* Timers */
+diff --git a/msg_hash.c b/msg_hash.c
+index 4b7493b..34d27d6 100644
+--- a/msg_hash.c
++++ b/msg_hash.c
+@@ -502,6 +502,27 @@ const char *msg_hash_to_str(enum msg_hash_enums msg)
+    const char *ret = NULL;
+ 
+ #ifdef HAVE_LANGEXTRA
++   /* Shorter wording for the quick menu. The packed tables under intl/ are
++    * generated files, and "Save State" has no Brazilian Portuguese text. */
++   if (uint_user_language == RETRO_LANGUAGE_PORTUGUESE_BRAZIL)
++   {
++      switch (msg)
++      {
++         case MENU_ENUM_LABEL_VALUE_STATE_SLOT:
++            return "Espa\303\247o";
++         case MENU_ENUM_LABEL_VALUE_SAVE_STATE:
++            return "Salvar jogo";
++         case MENU_ENUM_LABEL_VALUE_LOAD_STATE:
++            return "Carregar jogo";
++         case MSG_SAVED_STATE_TO_SLOT:
++            return "Jogo salvo: Save %d";
++         case MSG_LOADED_STATE_FROM_SLOT:
++            return "Jogo carregado: Save %d";
++         default:
++            break;
++      }
++   }
++
+    {
+       const msg_hash_strtab_t *tab =
+             msg_hash_lang_strtab(uint_user_language);

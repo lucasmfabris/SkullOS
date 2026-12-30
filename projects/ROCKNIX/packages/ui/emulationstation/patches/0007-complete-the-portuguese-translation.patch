@@ -1,0 +1,814 @@
+--- a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
++++ b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+@@ -107,7 +107,7 @@
+ msgstr "Carregando lista de jogos"
+ 
+ msgid "Loading..."
+-msgstr "Carregando…"
++msgstr "Carregando..."
+ 
+ msgid "MENU"
+ msgstr "MENU"
+@@ -1310,7 +1310,7 @@
+ msgstr "Padrão (100)"
+ 
+ msgid "Dim Display/Evening (120)"
+-msgstr "Dim Display/Evening (120)"
++msgstr "Tela escura/noite (120)"
+ 
+ msgid "CAMERA EXPOSURE"
+ msgstr "EXPOSIÇÃO DE CÂMERA"
+@@ -1373,7 +1373,7 @@
+ msgstr "GERENCIADOR DE ESTADOS DE SALVAMENTO"
+ 
+ msgid "START NEW GAME"
+-msgstr "INICIAR NOVO JOGO"
++msgstr "COMEÇAR NOVO JOGO"
+ 
+ msgid "START NEW AUTO SAVE"
+ msgstr "INICIAR NOVO SALVAMENTO AUTOMÁTICO"
+@@ -2030,7 +2030,7 @@
+ msgstr "SINCRONIZAÇÃO VERTICAL"
+ 
+ msgid "ANTI-ALIASING (MSAA)"
+-msgstr ""
++msgstr "SUAVIZAÇÃO DE BORDAS (MSAA)"
+ 
+ msgid "FPS LIMIT"
+ msgstr "LIMITE DE FPS"
+@@ -2207,10 +2207,10 @@
+ msgstr "EMULATIONSTATION APENAS COM O PRIMEIRO CONTROLE"
+ 
+ msgid "RIGHT ANALOG STICK CHANGES VOLUME"
+-msgstr ""
++msgstr "ANALÓGICO DIREITO MUDA O VOLUME"
+ 
+ msgid "Move the right stick up/down to raise or lower the audio volume."
+-msgstr ""
++msgstr "Mova o analógico direito para cima ou para baixo para mudar o volume."
+ 
+ msgid "GUN MOVE TOLERENCE"
+ msgstr "TOLERÂNCIA DE MOVIMENTO DA PISTOLA"
+@@ -2283,7 +2283,7 @@
+ msgstr "TIPO DE ATUALIZAÇÃO"
+ 
+ msgid "ARCHITECTURE UPDATE"
+-msgstr ""
++msgstr "ATUALIZAÇÃO DE ARQUITETURA"
+ 
+ msgid "APPLY UPDATE"
+ msgstr "APLICAR ATUALIZAÇÃO"
+@@ -2607,7 +2607,7 @@
+ msgstr "Nunca sobrescreve estados de salvamento antigos, sempre crie novos."
+ 
+ msgid "INCREMENT SLOT"
+-msgstr "POR ESPAÇO DE SALVAMENTO"
++msgstr "POR ESPAÇO"
+ 
+ msgid "Increment slot on a new game."
+ msgstr "Incrementa novo espaço em um novo jogo."
+@@ -3148,7 +3148,7 @@
+ msgstr "Extraindo"
+ 
+ msgid "Interlaced"
+-msgstr "Interlaced"
++msgstr "Entrelaçado"
+ 
+ msgid "FILENAME, ASCENDING"
+ msgstr "NOME DO ARQUIVO, ASCENDENTE"
+@@ -3508,7 +3508,7 @@
+ msgstr "jogado pela última vez"
+ 
+ msgid "favorites"
+-msgstr "favoritos"
++msgstr "Favoritos"
+ 
+ msgid "2 players"
+ msgstr "2 jogadores"
+@@ -4053,6 +4053,726 @@
+ msgstr[0] "%d segundo atrás"
+ msgstr[1] "%d segundos atrás"
+ 
++msgid "This collection contains %i game, including: %s"
++msgstr "Esta coleção contém %i jogo, incluindo: %s"
++
++msgid "ANALOG STICKS LEDS"
++msgstr "LEDS DOS ANALÓGICOS"
++
++msgid "GROUP UNTHEMED CUSTOM COLLECTIONS"
++msgstr "AGRUPAR COLEÇÕES PERSONALIZADAS SEM TEMA"
++
++msgid "SORT CUSTOM COLLECTIONS AND SYSTEMS"
++msgstr "ORDENAR COLEÇÕES PERSONALIZADAS E SISTEMAS"
++
++msgid "AUTOCONFIGURE RETROARCH HOTKEYS"
++msgstr "CONFIGURAR ATALHOS DO RETROARCH AUTOMATICAMENTE"
++
++msgid "ENABLE RUMBLE"
++msgstr "ATIVAR VIBRAÇÃO"
++
++msgid "JOIN A NETPLAY GAME"
++msgstr "ENTRAR EM UM JOGO ONLINE"
++
++msgid "NETPLAY HOST"
++msgstr "SERVIDOR DO JOGO ONLINE"
++
++msgid "NETPLAY NICKNAME"
++msgstr "APELIDO NO JOGO ONLINE"
++
++msgid "NETPLAY PORT"
++msgstr "PORTA DO JOGO ONLINE"
++
++msgid "BACKGROUND AUDIO"
++msgstr "ÁUDIO DE FUNDO"
++
++msgid "AGGRESSIVE"
++msgstr "AGRESSIVO"
++
++msgid "ANALOG STICKS LED COLOR"
++msgstr "COR DOS LEDS DOS ANALÓGICOS"
++
++msgid "AUDIO RESET"
++msgstr "REDEFINIR ÁUDIO"
++
++msgid "AUTODETECT GAMES CARD"
++msgstr "DETECTAR CARTÃO DE JOGOS AUTOMATICAMENTE"
++
++msgid "AVAILABLE IP ADDRESSES:\n\n"
++msgstr "ENDEREÇOS IP DISPONÍVEIS:\n\n"
++
++msgid "BACKUP CONFIGURATIONS"
++msgstr "FAZER BACKUP DAS CONFIGURAÇÕES"
++
++msgid "BATTERY"
++msgstr "BATERIA"
++
++msgid "BATTERY WARNING THRESHOLD"
++msgstr "NÍVEL DO AVISO DE BATERIA"
++
++msgid "BOTTOM SCREEN CONTENT"
++msgstr "CONTEÚDO DA TELA INFERIOR"
++
++msgid "CALIBRATE DISPLAY REFRESH RATE"
++msgstr "CALIBRAR TAXA DE ATUALIZAÇÃO DA TELA"
++
++msgid "CLOUD SERVICES"
++msgstr "SERVIÇOS DE NUVEM"
++
++msgid "CONTROL OPTIONS"
++msgstr "OPÇÕES DE CONTROLE"
++
++msgid "COOLING PROFILE"
++msgstr "PERFIL DE RESFRIAMENTO"
++
++msgid "CORES USED"
++msgstr "NÚCLEOS USADOS"
++
++msgid "CPU SCALING GOVERNOR"
++msgstr "MODO DE DESEMPENHO DA CPU"
++
++msgid "Compresses unused memory so bigger games fit in RAM."
++msgstr "Comprime a memória sem uso para que jogos maiores caibam na RAM."
++
++msgid "DEFAULT GPU SCALING GOVERNOR"
++msgstr "DESEMPENHO PADRÃO DA GPU"
++
++msgid "DEFAULT SCALING GOVERNOR"
++msgstr "DESEMPENHO PADRÃO DA CPU"
++
++msgid "DEVICE SUSPEND MODE"
++msgstr "MODO DE SUSPENSÃO"
++
++msgid "DISABLE POWER LED"
++msgstr "DESLIGAR LED DE ENERGIA"
++
++msgid "DISABLE TOUCHSCREEN IN EMULATIONSTATION"
++msgstr "DESATIVAR TOQUE NA TELA NO MENU"
++
++msgid "DISPLAY MODE"
++msgstr "MODO DE TELA"
++
++msgid "DISPLAY ONLY"
++msgstr "SÓ A TELA"
++
++msgid "Device will be switched on next reboot"
++msgstr "O dispositivo será trocado na próxima reinicialização"
++
++msgid "EDGE STRENGTH"
++msgstr "FORÇA DAS BORDAS"
++
++msgid "EDGE-AWARE"
++msgstr "PRESERVA BORDAS"
++
++msgid "EJECT MICROSD CARD"
++msgstr "EJETAR CARTÃO MICROSD"
++
++msgid "EMULATOR + DISPLAY"
++msgstr "EMULADOR E TELA"
++
++msgid "EMULATOR MANAGEMENT"
++msgstr "GERENCIAR EMULADORES"
++
++msgid "ENABLE AUDIBLE BATTERY WARNING"
++msgstr "AVISO SONORO DE BATERIA"
++
++msgid "ENABLE BATTERYPLUS"
++msgstr "ATIVAR BATTERYPLUS"
++
++msgid "ENABLE CORE PARKING"
++msgstr "ATIVAR DESLIGAMENTO DE NÚCLEOS"
++
++msgid "ENABLE CPU OVERCLOCK"
++msgstr "ATIVAR OVERCLOCK DA CPU"
++
++msgid "ENABLE DPMS"
++msgstr "ATIVAR ECONOMIA DE ENERGIA DA TELA"
++
++msgid "ENABLE GPU OVERCLOCK"
++msgstr "ATIVAR OVERCLOCK DA GPU"
++
++msgid "ENABLE MANGOHUD OVERLAY"
++msgstr "ATIVAR PAINEL MANGOHUD"
++
++msgid "ENABLE MERGED STORAGE"
++msgstr "UNIR OS CARTÕES DE MEMÓRIA"
++
++msgid "ENABLE ROCKNIX SCREENSHOT"
++msgstr "ATIVAR CAPTURA DE TELA DO ROCKNIX"
++
++msgid "ENABLE SAMBA"
++msgstr "ATIVAR SAMBA"
++
++msgid "ENABLE SIMPLE HTTP SERVER"
++msgstr "ATIVAR SERVIDOR HTTP SIMPLES"
++
++msgid "ENABLE SSH"
++msgstr "ATIVAR SSH"
++
++msgid "ENABLE SUSPEND"
++msgstr "ATIVAR SUSPENSÃO"
++
++msgid "ENABLE SYNCTHING"
++msgstr "ATIVAR SYNCTHING"
++
++msgid "ENABLE TIMED SHUTDOWN"
++msgstr "ATIVAR DESLIGAMENTO PROGRAMADO"
++
++msgid "ENABLE TOUCHSCREEN KEYBOARD"
++msgstr "ATIVAR TECLADO NA TELA"
++
++msgid "ENABLE WIFI GPIO"
++msgstr "ATIVAR GPIO DO WI-FI"
++
++msgid "ENABLE ZRAM"
++msgstr "ATIVAR ZRAM"
++
++msgid "EXTERNAL"
++msgstr "EXTERNO"
++
++msgid "Enable batteryplus voltage-based capacity estimates."
++msgstr "Ativa a estimativa de carga do batteryplus com base na tensão."
++
++msgid "FACTORY RESET"
++msgstr "RESTAURAR PADRÃO DE FÁBRICA"
++
++msgid "FAKE SUSPEND"
++msgstr "SUSPENSÃO SIMULADA"
++
++msgid "FORCE NEXT UPDATE"
++msgstr "FORÇAR PRÓXIMA ATUALIZAÇÃO"
++
++msgid "FULLY RESET PORTMASTER"
++msgstr "REDEFINIR PORTMASTER POR COMPLETO"
++
++msgid "FULLY RESET RETROARCH"
++msgstr "REDEFINIR RETROARCH POR COMPLETO"
++
++msgid "GPU DRIVER"
++msgstr "DRIVER DA GPU"
++
++msgid "GPU MAX CLOCK SPEED"
++msgstr "VELOCIDADE MÁXIMA DA GPU"
++
++msgid "GPU OVERCLOCK SPEED"
++msgstr "VELOCIDADE DO OVERCLOCK DA GPU"
++
++msgid "GPU SCALING GOVERNOR"
++msgstr "MODO DE DESEMPENHO DA GPU"
++
++msgid "GPU driver will be switched on next reboot"
++msgstr "O driver da GPU será trocado na próxima reinicialização"
++
++msgid "HIDE CURSOR"
++msgstr "OCULTAR CURSOR"
++
++msgid "HIDE_CURSOR"
++msgstr "OCULTAR CURSOR"
++
++msgid "HIGH"
++msgstr "ALTO"
++
++msgid "Hide the cursor after a short period of inactivity."
++msgstr "Oculta o cursor depois de um curto período sem uso."
++
++msgid "How strongly the edge-aware filter follows edges."
++msgstr "Intensidade com que o filtro acompanha as bordas."
++
++msgid "LED COLOR"
++msgstr "COR DO LED"
++
++msgid "LITTLE"
++msgstr "ECONÔMICOS"
++
++msgid "LOCAL PLAY ID"
++msgstr "ID DO JOGO LOCAL"
++
++msgid "LOCAL PLAY MODE"
++msgstr "MODO DE JOGO LOCAL"
++
++msgid "LOW"
++msgstr "BAIXO"
++
++msgid "MANGOHUD OVERLAY"
++msgstr "PAINEL MANGOHUD"
++
++msgid "MATCH EMULATOR"
++msgstr "IGUAL AO EMULADOR"
++
++msgid "MAX"
++msgstr "MÁX."
++
++msgid "MAXIMUM"
++msgstr "MÁXIMO"
++
++msgid "MERGED STORAGE PRIMARY CARD"
++msgstr "CARTÃO PRINCIPAL DA UNIÃO"
++
++msgid "MID"
++msgstr "MÉDIO"
++
++msgid "MIN"
++msgstr "MÍN."
++
++msgid "MODERATE"
++msgstr "MODERADO"
++
++msgid "MOONLIGHT GAME STREAMING"
++msgstr "TRANSMISSÃO DE JOGOS MOONLIGHT"
++
++msgid "MOUNT CLOUD DRIVE"
++msgstr "MONTAR DISCO NA NUVEM"
++
++msgid "Multiples set the emulator's resolution and the display scales it to the screen; percentages only size the window."
++msgstr "Os múltiplos definem a resolução do emulador, e a imagem é ajustada à tela; as porcentagens mudam só o tamanho da janela."
++
++msgid "NEAREST"
++msgstr "MAIS PRÓXIMO"
++
++msgid "NETWORK SERVICES"
++msgstr "SERVIÇOS DE REDE"
++
++msgid "PERFORMANCE"
++msgstr "DESEMPENHO"
++
++msgid "QUIET"
++msgstr "SILENCIOSO"
++
++msgid "REALLY RESTART EMULATIONSTATION?"
++msgstr "REINICIAR O MENU?"
++
++msgid "RENDER RESOLUTION"
++msgstr "RESOLUÇÃO DE RENDERIZAÇÃO"
++
++msgid "RESET BATTERY FUEL GAUGE"
++msgstr "REDEFINIR MEDIDOR DE BATERIA"
++
++msgid "RESET BATTERYPLUS CALIBRATION"
++msgstr "REDEFINIR CALIBRAÇÃO DO BATTERYPLUS"
++
++msgid "RESET MEDNAFEN CONFIG TO DEFAULT"
++msgstr "REDEFINIR MEDNAFEN PARA O PADRÃO"
++
++msgid "RESET OVERLAYS (CORES, CHEATS, JOYPADS, ETC)"
++msgstr "REDEFINIR EXTRAS (NÚCLEOS, TRAPAÇAS, CONTROLES ETC.)"
++
++msgid "RESET RETROARCH CONFIG TO DEFAULT"
++msgstr "REDEFINIR RETROARCH PARA O PADRÃO"
++
++msgid "RESET STANDALONE EMULATOR CONFIGS TO DEFAULT"
++msgstr "REDEFINIR EMULADORES INDEPENDENTES PARA O PADRÃO"
++
++msgid "RESTART EMULATIONSTATION"
++msgstr "REINICIAR MENU"
++
++msgid "RESTORE FROM BACKUP"
++msgstr "RESTAURAR BACKUP"
++
++msgid "Reboot now"
++msgstr "Reiniciar agora"
++
++msgid "Recompresses idle memory with zstd every 10 minutes to save more space. Off uses only lz4, which is faster but saves less."
++msgstr "Recomprime a memória parada com zstd a cada 10 minutos para economizar mais espaço. Desligado, usa só lz4, que é mais rápido, mas economiza menos."
++
++msgid "SCALING AND SHARPENING"
++msgstr "ESCALA E NITIDEZ"
++
++msgid "SCALING FILTER"
++msgstr "FILTRO DE ESCALA"
++
++msgid "SCREEN BRIGHTNESS"
++msgstr "BRILHO DA TELA"
++
++msgid "SHARPENING"
++msgstr "NITIDEZ"
++
++msgid "SHOW VIDEO PREVIEWS"
++msgstr "MOSTRAR PRÉVIAS EM VÍDEO"
++
++msgid "SHUTDOWN DELAY"
++msgstr "TEMPO ATÉ DESLIGAR"
++
++msgid "SHUTDOWN DELAY (IN GAME)"
++msgstr "TEMPO ATÉ DESLIGAR (NO JOGO)"
++
++msgid "SMOOTH"
++msgstr "SUAVE"
++
++msgid "SUSPEND"
++msgstr "SUSPENSÃO"
++
++msgid "SYSTEM MANAGEMENT"
++msgstr "GERENCIAR SISTEMA"
++
++msgid "SYSTEM MANAGEMENT AND RESET"
++msgstr "GERENCIAR E REDEFINIR O SISTEMA"
++
++msgid "SYSTEM OPTIONS"
++msgstr "OPÇÕES DO SISTEMA"
++
++msgid "Sharpens the image on the display, scaled or not."
++msgstr "Aumenta a nitidez da imagem na tela, com ou sem escala."
++
++msgid "Swap space, as a percent of total RAM. Compressed, it never takes more than half of RAM."
++msgstr "Espaço de troca, em porcentagem da RAM total. Comprimido, nunca ocupa mais da metade da RAM."
++
++msgid "TAILSCALE REAUTHENTICATE:\n"
++msgstr "AUTENTICAR O TAILSCALE DE NOVO:\n"
++
++msgid "TAILSCALE VPN"
++msgstr "VPN TAILSCALE"
++
++msgid "THE DISPLAY WILL SWITCH BETWEEN 120 HZ AND 60 HZ WHILE ITS REFRESH RATE IS MEASURED. THIS TAKES ABOUT A MINUTE.\n\nCALIBRATE THE DISPLAY?"
++msgstr "A TELA VAI ALTERNAR ENTRE 120 HZ E 60 HZ ENQUANTO A TAXA DE ATUALIZAÇÃO É MEDIDA. ISSO LEVA CERCA DE UM MINUTO.\n\nCALIBRAR A TELA?"
++
++msgid "THIS DEVICE IS"
++msgstr "ESTE DISPOSITIVO É"
++
++msgid "TIMEZONE"
++msgstr "FUSO HORÁRIO"
++
++msgid "TWEAKS"
++msgstr "AJUSTES FINOS"
++
++msgid "UPDATE BRANCH"
++msgstr "CANAL DE ATUALIZAÇÃO"
++
++msgid "Used when the render resolution differs from the screen."
++msgstr "Usado quando a resolução de renderização é diferente da tela."
++
++msgid "VIRTUAL CONSOLE"
++msgstr "CONSOLE VIRTUAL"
++
++msgid "VPN SERVICES"
++msgstr "SERVIÇOS DE VPN"
++
++msgid "WARNING THIS WILL REBOOT YOUR DEVICE!\n\nYOUR EXISTING CONFIGURATION WILL BE OVERWRITTEN!\n\nRESTORE FROM BACKUP AND RESTART?"
++msgstr "ATENÇÃO: O CONSOLE VAI REINICIAR!\n\nSUA CONFIGURAÇÃO ATUAL SERÁ SUBSTITUÍDA!\n\nRESTAURAR O BACKUP E REINICIAR?"
++
++msgid "WARNING THIS WILL RESTART EMULATIONSTATION!\n\nAFTER THE SCRIPT IS DONE REMEMBER TO COPY THE FILE /storage/roms/backup/ROCKNIX_BACKUP.zip TO SOME PLACE SAFE OR IT WILL BE DELETED ON NEXT REBOOT!\n\nBACKUP CURRENT CONFIG AND RESTART?"
++msgstr "ATENÇÃO: O MENU VAI REINICIAR!\n\nDEPOIS, COPIE O ARQUIVO /storage/roms/backup/ROCKNIX_BACKUP.zip PARA UM LUGAR SEGURO, OU ELE SERÁ APAGADO NA PRÓXIMA REINICIALIZAÇÃO!\n\nFAZER BACKUP DA CONFIGURAÇÃO ATUAL E REINICIAR?"
++
++msgid "WARNING: ALL CUSTOM RETROARCH OVERLAYS WILL BE REMOVED\n\nCUSTOM CORES, JOYSTICKS, CHEATS, ETC. NO BACKUP WILL BE CREATED!\n\nRESET RETROARCH OVERLAYS TO DEFAULT?"
++msgstr "ATENÇÃO: TODOS OS EXTRAS PERSONALIZADOS DO RETROARCH SERÃO REMOVIDOS\n\nNÚCLEOS, CONTROLES, TRAPAÇAS ETC. NENHUM BACKUP SERÁ CRIADO!\n\nREDEFINIR OS EXTRAS DO RETROARCH PARA O PADRÃO?"
++
++msgid "WARNING: AUDIO SETTINGS WILL BE RESET TO DEFAULTS AND THE SYSTEM WILL REBOOT!\n\nRESET AUDIO AND RESTART?"
++msgstr "ATENÇÃO: OS AJUSTES DE ÁUDIO VOLTARÃO AO PADRÃO E O SISTEMA VAI REINICIAR!\n\nREDEFINIR O ÁUDIO E REINICIAR?"
++
++msgid "WARNING: CHANGING THE PRIMARY CARD CAN CAUSE ACCESS TO GAMES TO BE LOST, REQUIRING MANUAL INTERVENTION TO CORRECT. CONTINUE?"
++msgstr "ATENÇÃO: TROCAR O CARTÃO PRINCIPAL PODE TIRAR O ACESSO AOS JOGOS, E A CORREÇÃO É MANUAL. CONTINUAR?"
++
++msgid "WARNING: MEDNAFEN CONFIG WILL RESET TO DEFAULT\n\nNO BACKUP WILL BE CREATED!\n\nRESET MEDNAFEN CONFIG TO DEFAULT?"
++msgstr "ATENÇÃO: A CONFIGURAÇÃO DO MEDNAFEN VOLTARÁ AO PADRÃO\n\nNENHUM BACKUP SERÁ CRIADO!\n\nREDEFINIR O MEDNAFEN PARA O PADRÃO?"
++
++msgid "WARNING: PORTMASTER WILL RESET TO DEFAULT\n\nNO BACKUP WILL BE CREATED!\n\nRESET RESET PORTMASTER TO DEFAULT?"
++msgstr "ATENÇÃO: O PORTMASTER VOLTARÁ AO PADRÃO\n\nNENHUM BACKUP SERÁ CRIADO!\n\nREDEFINIR O PORTMASTER PARA O PADRÃO?"
++
++msgid "WARNING: RETROARCH AND ALL USER SAVED CONFIGURATIONS WILL RESET TO DEFAULT\n\nPER-CORE CONFIGURATIONS WILL BE REMOVED AND NO BACKUP WILL BE CREATED!\n\nRESET RETROARCH?"
++msgstr "ATENÇÃO: O RETROARCH E TODAS AS CONFIGURAÇÕES SALVAS VOLTARÃO AO PADRÃO\n\nAS CONFIGURAÇÕES DE CADA NÚCLEO SERÃO REMOVIDAS E NENHUM BACKUP SERÁ CRIADO!\n\nREDEFINIR O RETROARCH?"
++
++msgid "WARNING: RETROARCH CONFIG WILL RESET TO DEFAULT\n\nPER-CORE CONFIGURATIONS WILL NOT BE AFFECTED AND NO BACKUP WILL BE CREATED!\n\nRESET RETROARCH CONFIG TO DEFAULT?"
++msgstr "ATENÇÃO: A CONFIGURAÇÃO DO RETROARCH VOLTARÁ AO PADRÃO\n\nAS CONFIGURAÇÕES DE CADA NÚCLEO NÃO MUDAM, E NENHUM BACKUP SERÁ CRIADO!\n\nREDEFINIR O RETROARCH PARA O PADRÃO?"
++
++msgid "WARNING: STANDALONE EMULATOR CONFIGS WILL RESET TO DEFAULT\n\nNO BACKUP WILL BE CREATED!\n\nRESET STANDALONE EMULATOR CONFIGS TO DEFAULT?"
++msgstr "ATENÇÃO: AS CONFIGURAÇÕES DOS EMULADORES INDEPENDENTES VOLTARÃO AO PADRÃO\n\nNENHUM BACKUP SERÁ CRIADO!\n\nREDEFINIR ESSES EMULADORES PARA O PADRÃO?"
++
++msgid "WARNING: THE PMIC FUEL GAUGE WILL BE RESET AND THE SYSTEM WILL POWER OFF!\n\nLEAVE THE CHARGER UNPLUGGED AND POWER THE DEVICE BACK ON AFTER A FEW SECONDS. THE BATTERY LEVEL IS RE-ESTIMATED FROM THE RESTING BATTERY VOLTAGE AND BECOMES ACCURATE AGAIN AFTER A FULL CHARGE.\n\nRESET FUEL GAUGE AND POWER OFF?"
++msgstr "ATENÇÃO: O MEDIDOR DE BATERIA SERÁ REDEFINIDO E O SISTEMA VAI DESLIGAR!\n\nDEIXE O CARREGADOR DESCONECTADO E LIGUE O CONSOLE DEPOIS DE ALGUNS SEGUNDOS. O NÍVEL DA BATERIA É ESTIMADO DE NOVO PELA TENSÃO E VOLTA A SER PRECISO DEPOIS DE UMA CARGA COMPLETA.\n\nREDEFINIR O MEDIDOR E DESLIGAR?"
++
++msgid "WARNING: YOUR DATA AND ALL OTHER CONFIGURATIONS WILL BE RESET TO DEFAULTS!\n\nIF YOU WANT TO KEEP YOUR SETTINGS MAKE A BACKUP AND SAVE IT ON AN EXTERNAL DRIVE BEFORE RUNING THIS OPTION!\n\nEJECT YOUR GAME CARD BEFORE PROCEEDING!\n\nRESET SYSTEM AND RESTART?"
++msgstr "ATENÇÃO: SEUS DADOS E TODAS AS CONFIGURAÇÕES VOLTARÃO AO PADRÃO!\n\nPARA MANTER SEUS AJUSTES, FAÇA UM BACKUP E GUARDE-O EM OUTRO DISCO ANTES DE CONTINUAR!\n\nEJETE O CARTÃO DE JOGOS ANTES DE PROSSEGUIR!\n\nREDEFINIR O SISTEMA E REINICIAR?"
++
++msgid "WARNING: You are altering hardware parameters that may yield your system unstable or unbootable. In this case you will need to recover by manually editing extlinux/extlinux.conf on the ROCKNIX partition from a PC, by removing the whole line starting with: FDTOVERLAYS. \n The changes will be applied on next reboot"
++msgstr "ATENÇÃO: Você está mudando parâmetros de hardware que podem deixar o sistema instável ou impedir que ele ligue. Se isso acontecer, edite o arquivo extlinux/extlinux.conf na partição ROCKNIX em um PC e remova a linha inteira que começa com: FDTOVERLAYS. \n As mudanças valem a partir da próxima reinicialização"
++
++msgid "WI-FI NETWORKS"
++msgstr "REDES WI-FI"
++
++msgid "WIREGUARD VPN"
++msgstr "VPN WIREGUARD"
++
++msgid "You may now remove the card."
++msgstr "Agora você pode retirar o cartão."
++
++msgid "ZRAM SIZE"
++msgstr "TAMANHO DA ZRAM"
++
++msgid "ZRAM SWAP"
++msgstr "MEMÓRIA ZRAM"
++
++msgid "ZSTD COMPRESSION"
++msgstr "COMPRESSÃO ZSTD"
++
++msgid "ZeroTier One"
++msgstr "ZeroTier One"
++
++msgid "later"
++msgstr "depois"
++
++msgid "1 (HOST)"
++msgstr "1 (SERVIDOR)"
++
++msgid "2 (CLIENT 1)"
++msgstr "2 (CLIENTE 1)"
++
++msgid "3 (CLIENT 2)"
++msgstr "3 (CLIENTE 2)"
++
++msgid "4 (CLIENT 3)"
++msgstr "4 (CLIENTE 3)"
++
++msgid "PAIR WITH SERVER"
++msgstr "PAREAR COM O SERVIDOR"
++
++msgid "PAIRING PIN"
++msgstr "PIN DE PAREAMENTO"
++
++msgid "QUIT CURRENT GAME"
++msgstr "SAIR DO JOGO ATUAL"
++
++msgid "SERVER IP"
++msgstr "IP DO SERVIDOR"
++
++msgid "Succesfully paired with server"
++msgstr "Pareado com o servidor"
++
++msgid "UNPAIR WITH SERVER"
++msgstr "DESFAZER PAREAMENTO COM O SERVIDOR"
++
++msgid "UPDATE MOONLIGHT GAMES"
++msgstr "ATUALIZAR JOGOS DO MOONLIGHT"
++
++msgid "Unable to connect to server"
++msgstr "Não foi possível conectar ao servidor"
++
++msgid "Unpaired and settings cleared"
++msgstr "Pareamento desfeito e ajustes apagados"
++
++msgid "Unpaired from server"
++msgstr "Pareamento com o servidor desfeito"
++
++msgid "HOST"
++msgstr "SERVIDOR"
++
++msgid "LED NOTIFICATIONS"
++msgstr "AVISOS POR LED"
++
++msgid "SCRAPE CARTRIDGE"
++msgstr "BAIXAR IMAGEM DO CARTUCHO"
++
++msgid "SCRAPE TITLESHOT"
++msgstr "BAIXAR TELA DE TÍTULO"
++
++msgid "CONNECTED SUCCESSFULLY"
++msgstr "CONECTADO"
++
++msgid "CONNECTING..."
++msgstr "CONECTANDO..."
++
++msgid "ENTER WI-FI SSID"
++msgstr "DIGITE O NOME DA REDE WI-FI"
++
++msgid "FAILED TO CONNECT"
++msgstr "FALHA AO CONECTAR"
++
++msgid "NETWORK FORGOTTEN"
++msgstr "REDE ESQUECIDA"
++
++msgid "NETWORK OPTIONS FOR: "
++msgstr "OPÇÕES DA REDE: "
++
++msgid "SAVED"
++msgstr "SALVA"
++
++msgid "WI-FI KEY FOR "
++msgstr "SENHA DO WI-FI PARA "
++
++msgid "Parent folder"
++msgstr "Pasta anterior"
++
++msgid "Now playing: "
++msgstr "Tocando agora: "
++
++msgid "AGREE"
++msgstr "ACEITO"
++
++msgid "EXTRA SETTINGS"
++msgstr "CONFIGURAÇÕES EXTRAS"
++
++msgid "POWER OFF"
++msgstr "DESLIGAR"
++
++msgid "USB CONNECTION"
++msgstr "LIGAR VIA USB"
++
++msgid "ACTIVE"
++msgstr "ATIVO"
++
++msgid "TRANSFER FILES"
++msgstr "TRANSFERIR ARQUIVOS"
++
++msgid "Copy games between the console and a computer."
++msgstr "Copia jogos entre o console e o computador."
++
++msgid "NETWORK OVER USB"
++msgstr "REDE PELO USB"
++
++msgid "Access the console from a computer as a network device."
++msgstr "Acessa o console pelo computador como um dispositivo de rede."
++
++msgid "Only charge, or use USB accessories."
++msgstr "Só carrega, ou usa acessórios USB."
++
++msgid "THE USB MODE COULD NOT BE CHANGED. UNPLUG ANY USB ACCESSORY AND TRY AGAIN."
++msgstr "NÃO FOI POSSÍVEL MUDAR O MODO USB. DESCONECTE OS ACESSÓRIOS USB E TENTE DE NOVO."
++
++msgid "FILE TRANSFER IS ON. CONNECT THE CONSOLE TO THE COMPUTER WITH A USB CABLE."
++msgstr "TRANSFERÊNCIA DE ARQUIVOS LIGADA. CONECTE O CONSOLE AO COMPUTADOR COM UM CABO USB."
++
++msgid "USB NETWORK IS ON. THE CONSOLE ADDRESS IS "
++msgstr "REDE PELO USB LIGADA. O ENDEREÇO DO CONSOLE É "
++
++msgid "THE USB CONNECTION IS OFF."
++msgstr "CONEXÃO USB DESLIGADA."
++
++msgid "SAVED GAMES"
++msgstr "SAVES DO JOGO"
++
++msgid "THIS GAME HAS NO SAVES YET"
++msgstr "NENHUM SAVE NESTE JOGO AINDA"
++
++msgid "AVAILABLE SAVES"
++msgstr "SAVES DISPONÍVEIS"
++
++msgid "CONTINUE AUTOMATIC SAVE"
++msgstr "CONTINUAR SAVE AUTOMÁTICO"
++
++msgid "CONTINUE SAVE"
++msgstr "CONTINUAR SAVE"
++
++msgid "Starts from the beginning, without an automatic save on exit."
++msgstr "Começa do zero, sem save automático ao sair."
++
++msgid "Starts from the beginning and saves on exit."
++msgstr "Começa do zero e salva sozinho ao sair."
++
++msgid "Starts from the beginning. The saves above are kept."
++msgstr "Começa do zero. Os saves acima são mantidos."
++
++msgid "NEW GAME"
++msgstr "JOGO NOVO"
++
++msgid "performance"
++msgstr "desempenho"
++
++msgid "powersave"
++msgstr "economia"
++
++msgid "ondemand"
++msgstr "sob demanda"
++
++msgid "conservative"
++msgstr "conservador"
++
++msgid "interactive"
++msgstr "interativo"
++
++msgid "schedutil"
++msgstr "automático (schedutil)"
++
++msgid "userspace"
++msgstr "manual"
++
++msgid "mem"
++msgstr "memória"
++
++msgid "freeze"
++msgstr "congelar"
++
++msgid "standby"
++msgstr "espera"
++
++msgid "STABLE"
++msgstr "ESTÁVEL"
++
++msgid "NIGHTLY"
++msgstr "DIÁRIA (TESTES)"
++
++msgid "ARE YOU SURE YOU WANT TO EJECT THIS DRIVE?\n\nThis will unmount the drive and remove it from the boot configuration."
++msgstr "EJETAR ESTE DISCO?\n\nEle será desmontado e removido da configuração de inicialização."
++
++msgid "DEVICE EJECTED SAFELY.\nGAME LISTS WILL REFRESH WHEN YOU CLICK OK."
++msgstr "DISCO EJETADO COM SEGURANÇA.\nAS LISTAS DE JOGOS SERÃO ATUALIZADAS DEPOIS DO OK."
++
++msgid "FAILED TO EJECT DEVICE."
++msgstr "FALHA AO EJETAR O DISCO."
++
++msgid "100% OF SCREEN"
++msgstr "100% DA TELA"
++
++msgid "140% OF SCREEN"
++msgstr "140% DA TELA"
++
++msgid "200% OF SCREEN"
++msgstr "200% DA TELA"
++
++msgid "25% OF SCREEN"
++msgstr "25% DA TELA"
++
++msgid "300% OF SCREEN"
++msgstr "300% DA TELA"
++
++msgid "33% OF SCREEN"
++msgstr "33% DA TELA"
++
++msgid "40% OF SCREEN"
++msgstr "40% DA TELA"
++
++msgid "400% OF SCREEN"
++msgstr "400% DA TELA"
++
++msgid "50% OF SCREEN"
++msgstr "50% DA TELA"
++
++msgid "59% OF SCREEN"
++msgstr "59% DA TELA"
++
++msgid "67% OF SCREEN"
++msgstr "67% DA TELA"
++
++msgid "77% OF SCREEN"
++msgstr "77% DA TELA"
++
++msgid "0.25X ORIGINAL"
++msgstr "0,25X O ORIGINAL"
++
++msgid "0.5X ORIGINAL"
++msgstr "0,5X O ORIGINAL"
++
++msgid "0.75X ORIGINAL"
++msgstr "0,75X O ORIGINAL"
++
++msgid "1X ORIGINAL"
++msgstr "1X O ORIGINAL"
++
++msgid "2X ORIGINAL"
++msgstr "2X O ORIGINAL"
++
++msgid "3X ORIGINAL"
++msgstr "3X O ORIGINAL"
++
++msgid "4X ORIGINAL"
++msgstr "4X O ORIGINAL"
++
++msgid "5X ORIGINAL"
++msgstr "5X O ORIGINAL"
++
++msgid "6X ORIGINAL"
++msgstr "6X O ORIGINAL"
++
++msgid "8X ORIGINAL"
++msgstr "8X O ORIGINAL"
++
+ #~ msgid "FANART"
+ #~ msgstr "FÃ-ARTE"
+ 

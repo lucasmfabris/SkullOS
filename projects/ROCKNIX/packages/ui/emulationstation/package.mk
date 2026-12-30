@@ -41,12 +41,15 @@ makeinstall_target() {
   mkdir -p ${INSTALL}/usr/config/locale
     cp -a ${PKG_BUILD}/locale/lang/* ${INSTALL}/usr/config/locale
 
-    # Pre-generate default (en_US.UTF-8) locale for lower-end devices to speed up first boot
+    # Pre-generate the locales offered in the language menu (pt_BR is the default) for
+    # lower-end devices to speed up first boot
     # This saves a minute or two on RK3326 in a cost of about 1 MB of SYSTEM size
     # Copy-paste of a locale generating part of es_settings script
-    I18NPATH=$(get_install_dir glibc)/usr/share/i18n/locales/ \
-      localedef --force --verbose --inputfile=en_US --charmap=UTF-8 \
-      ${INSTALL}/usr/config/locale/en_US.UTF-8 || true
+    for ES_LOCALE in pt_BR en_US; do
+      I18NPATH=$(get_install_dir glibc)/usr/share/i18n/locales/ \
+        localedef --force --verbose --inputfile=${ES_LOCALE} --charmap=UTF-8 \
+        ${INSTALL}/usr/config/locale/${ES_LOCALE}.UTF-8 || true
+    done
 
   mkdir -p ${INSTALL}/usr/config/emulationstation
     cp -a ${PKG_DIR}/config/common/*.cfg ${INSTALL}/usr/config/emulationstation

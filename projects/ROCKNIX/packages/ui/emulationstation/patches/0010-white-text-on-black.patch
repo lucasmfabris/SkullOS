@@ -1,0 +1,255 @@
+--- a/es-core/src/components/ButtonComponent.cpp
++++ b/es-core/src/components/ButtonComponent.cpp
+@@ -112,9 +112,9 @@
+ {
+ 	if (!mEnabled || !mPressedFunc)
+ 	{
+-		mBox.setImagePath(":/button_filled.png");
+-		mBox.setCenterColor(0x770000FF);
+-		mBox.setEdgeColor(0x770000FF);
++		mBox.setImagePath(ThemeData::getMenuTheme()->Button.path);
++		mBox.setCenterColor(0x777777FF);
++		mBox.setEdgeColor(0x777777FF);
+ 		return;
+ 	}
+ 
+--- a/es-core/src/components/ComponentList.cpp
++++ b/es-core/src/components/ComponentList.cpp
+@@ -328,7 +328,7 @@
+ 	unsigned int selectorColor = menuTheme->Text.selectorColor;
+ 	unsigned int selectorGradientColor = menuTheme->Text.selectorGradientColor;
+ 	unsigned int selectedColor = menuTheme->Text.selectedColor;
+-	unsigned int bgColor = menuTheme->Background.color;
++	unsigned int bgColor = menuTheme->Background.centerColor;
+ 	unsigned int separatorColor = menuTheme->Text.separatorColor;
+ 	unsigned int textColor = menuTheme->Text.color;
+ 	bool selectorGradientHorz = menuTheme->Text.selectorGradientType;
+--- a/es-core/src/components/ComponentTab.cpp
++++ b/es-core/src/components/ComponentTab.cpp
+@@ -150,7 +150,7 @@
+ 	unsigned int selectorColor = menuTheme->Text.selectorColor;
+ 	unsigned int selectorGradientColor = menuTheme->Text.selectorGradientColor;
+ 	unsigned int selectedColor = menuTheme->Title.color;
+-	unsigned int bgColor = menuTheme->Background.color;
++	unsigned int bgColor = menuTheme->Background.centerColor;
+ 	unsigned int separatorColor = menuTheme->Text.separatorColor;
+ 	unsigned int textColor = menuTheme->Text.color;
+ 	bool selectorGradientHorz = menuTheme->Text.selectorGradientType;
+--- a/es-core/src/components/HelpComponent.cpp
++++ b/es-core/src/components/HelpComponent.cpp
+@@ -78,22 +78,10 @@
+ 
+ 	int maxWidth = Renderer::getScreenWidth() - ENTRY_SPACING;
+ 	
+-	if (Settings::DrawClock())
+-	{
+-		std::string clockBuf;
+-		if (Settings::ClockMode12())
+-			clockBuf = "__00:00_AM_";
+-		else
+-			clockBuf = "__00:00_";
+-
+-		auto size = mStyle.font->sizeText(clockBuf);
+-		maxWidth = Renderer::getScreenWidth() - size.x();
+-	}
+-
+ 	bool is43screen = Renderer::getScreenProportion() < 1.4;
+ 
+ 	float width = 0;
+-	const float height = Math::round(font->getLetterHeight() * 1.25f);
++	const float height = font->getSize(); // The size of the text, as the icons are drawn as text
+ 	for (auto it = mPrompts.cbegin(); it != mPrompts.cend(); it++)
+ 	{
+ 		auto icon = std::make_shared<ImageComponent>(mWindow, false);
+--- a/es-core/src/components/MultiLineMenuEntry.cpp
++++ b/es-core/src/components/MultiLineMenuEntry.cpp
+@@ -7,7 +7,7 @@
+ #include "ThemeData.h"
+ #include "utils/HtmlColor.h"
+ 
+-#define SUBSTRING_OPACITY	192
++#define SUBSTRING_OPACITY	255
+ 
+ MultiLineMenuEntry::MultiLineMenuEntry(Window* window, const std::string& text, const std::string& substring, bool multiLine) :
+ 	ComponentGrid(window, Vector2i(1, 2))
+--- a/es-core/src/components/SliderComponent.cpp
++++ b/es-core/src/components/SliderComponent.cpp
+@@ -264,7 +264,7 @@
+ void SliderComponent::onSizeChanged()
+ {
+ 	GuiComponent::onSizeChanged();
+-	mFont = Font::get((int)(mSize.y()), FONT_PATH_LIGHT);
++	mFont = ThemeData::getMenuTheme()->Text.font;
+ 	onValueChanged();
+ }
+ 
+--- a/es-core/src/components/SwitchComponent.cpp
++++ b/es-core/src/components/SwitchComponent.cpp
+@@ -3,7 +3,7 @@
+ #include "resources/Font.h"
+ #include "LocaleES.h"
+ 
+-SwitchComponent::SwitchComponent(Window* window, bool state, bool hasAuto, bool autoState) : GuiComponent(window), mImage(window), mState(state), mInitialState(state), mHasAuto(hasAuto), mAutoState(autoState), mInitialAutoState(autoState)
++SwitchComponent::SwitchComponent(Window* window, bool state, bool hasAuto, bool autoState) : GuiComponent(window), mImage(window, true), mState(state), mInitialState(state), mHasAuto(hasAuto), mAutoState(autoState), mInitialAutoState(autoState)
+ {
+ 	float height = Font::get(FONT_SIZE_MEDIUM)->getLetterHeight();
+ 
+--- a/es-core/src/components/VolumeInfoComponent.cpp
++++ b/es-core/src/components/VolumeInfoComponent.cpp
+@@ -124,7 +124,6 @@
+ 
+ 	int opacity = 255 - Math::max(0, (mDisplayTime - VISIBLE_TIME) * 255 / FADE_TIME);
+ 	setOpacity(opacity);
+-	setScale(opacity / 255.0f);
+ 
+ 	GuiComponent::render(parentTrans);
+ 
+@@ -136,8 +135,15 @@
+ 	float w = getSize().x() - 2 * PADDING_PX - 2 * PADDING_BAR;
+ 	float h = getSize().y() - mLabel->getSize().y() - PADDING_PX - PADDING_PX;
+ 	
+-	Renderer::drawRect(x, y, w, h, (theme->Text.color & 0xFFFFFF00) | (opacity / 2));
++	// An empty bar with a border, filled from the bottom up
++	unsigned int color = (theme->Text.color & 0xFFFFFF00) | opacity;
++	float border = Math::max(1.0f, Math::round(Renderer::getScreenHeight() / 240.0f));
++
++	Renderer::drawRect(x, y, w, border, color);
++	Renderer::drawRect(x, y + h - border, w, border, color);
++	Renderer::drawRect(x, y, border, h, color);
++	Renderer::drawRect(x + w - border, y, border, h, color);
+ 
+ 	float px = (h*mVolume) / 100;
+-	Renderer::drawRect(x, y + h - px, w, px, (theme->TextSmall.color & 0xFFFFFF00) | opacity);
++	Renderer::drawRect(x, y + h - px, w, px, color);
+ }
+--- a/es-core/src/guis/GuiInfoPopup.cpp
++++ b/es-core/src/guis/GuiInfoPopup.cpp
+@@ -111,5 +111,4 @@
+ 	alpha = (int) (Math::easeOutCubic(alpha / 255.0f) * 255.0f);
+ 
+ 	setOpacity((unsigned char)alpha);
+-	setScale(alpha / 255.0f);
+ }
+--- a/es-core/src/guis/GuiMsgBox.cpp
++++ b/es-core/src/guis/GuiMsgBox.cpp
+@@ -36,56 +36,15 @@
+ 	mBackground.setCornerSize(theme->Background.cornerSize);
+ 	mBackground.setPostProcessShader(theme->Background.menuShader);
+ 
+-	float width = Renderer::getScreenWidth() * 0.6f; // max width
++	float width = Renderer::getScreenWidth() * 0.8f; // max width
+ 	float minWidth = Renderer::getScreenWidth() * 0.3f; // minimum width
+ 	
+ 	mImage = nullptr;
+ 
+-	std::string imageFile;
+-
+-	switch (icon)
+-	{
+-	case ICON_INFORMATION:
+-		imageFile = ":/info.svg";
+-		break;
+-	case ICON_QUESTION:
+-		imageFile = ":/question.svg";
+-		break;
+-	case ICON_WARNING:
+-		imageFile = ":/warning.svg";
+-		break;
+-	case ICON_ERROR:
+-		imageFile = ":/alert.svg";
+-		break;
+-	case ICON_AUTOMATIC:
+-
+-		if (text.rfind("?") != std::string::npos || name1 == _("YES"))
+-			imageFile = ":/question.svg";
+-		else if (name1 == _("OK"))
+-		{
+-			if (name2.empty())
+-				imageFile = ":/info.svg";
+-			else
+-				imageFile = ":/question.svg";
+-		}
+-
+-		break;
+-	}
+-
+-  // ensure the tailscale message doesn't wrap, and no icon (for more room)
++  // ensure the tailscale message doesn't wrap
+ 	if (text.find("tailscale.com") != std::string::npos)
+ 	{
+ 			width = Renderer::getScreenWidth() * 0.9f; // max width
+-	} else if (!imageFile.empty() && ResourceManager::getInstance()->fileExists(imageFile) && !Renderer::isSmallScreen())
+-	{
+-		mImage = std::make_shared<ImageComponent>(window);
+-		mImage->setImage(imageFile);
+-		mImage->setIsLinear(true);
+-		mImage->setColorShift(theme->Text.color);
+-		mImage->setOrigin(0.5f, 0.5f);
+-		mImage->setMaxSize(theme->Text.font->getLetterHeight() * 2.0f, theme->Text.font->getLetterHeight() * 2.0f);		
+-
+-		mGrid.setEntry(mImage, Vector2i(0, 0), false, false);
+ 	}
+ 
+ 	mMsg = std::make_shared<TextComponent>(mWindow, text, ThemeData::getMenuTheme()->Text.font, ThemeData::getMenuTheme()->Text.color, mImage == nullptr || Renderer::isSmallScreen() ? ALIGN_CENTER : ALIGN_LEFT); // CENTER
+--- a/es-core/src/guis/GuiTextEditPopupKeyboard.cpp
++++ b/es-core/src/guis/GuiTextEditPopupKeyboard.cpp
+@@ -406,7 +406,7 @@
+ 	if (state)
+ 	{
+ 		button->setRenderNonFocusedBackground(true);
+-		button->setColorShift(0xFF0000FF);
++		button->setColorShift(0x777777FF);
+ 	}
+ 	else
+ 	{
+--- a/es-core/src/renderers/Renderer.cpp
++++ b/es-core/src/renderers/Renderer.cpp
+@@ -1140,8 +1140,8 @@
+ 		if (sz < 320)
+ 			return 1.5f;  // GPI 320x240
+ 
+-		if (sz >= 320 && sz < 720) // ODROID 480x320;
+-			return 1.31f;
++		if (sz >= 320 && sz < 720)
++			return 1.0f; // The pixel font is only sharp at the exact sizes of the theme
+ 
+ 		return 1.0f;
+ 	}
+@@ -1160,8 +1160,8 @@
+ 		if (sz < 320) 
+ 			return 1.5f;  // GPI 320x240
+ 
+-		if (sz >= 320 && sz < 720) // ODROID 480x320;
+-			return 1.31f;
++		if (sz >= 320 && sz < 720)
++			return 1.0f; // The pixel font is only sharp at the exact sizes of the theme
+ 
+ 		return 1.0f;
+ 	}
+--- a/es-core/src/resources/Font.h
++++ b/es-core/src/resources/Font.h
+@@ -15,17 +15,18 @@
+ class TextCache;
+ class TextureResource;
+ 
+-#define FONT_SIZE_MINI ((unsigned int)(0.030f * Math::min((int)Renderer::getScreenHeight(), (int)Renderer::getScreenWidth())))
+-#define FONT_SIZE_SMALL ((unsigned int)(0.035f * Math::min((int)Renderer::getScreenHeight(), (int)Renderer::getScreenWidth())))
+-#define FONT_SIZE_MEDIUM ((unsigned int)(0.045f * Math::min((int)Renderer::getScreenHeight(), (int)Renderer::getScreenWidth())))
+-#define FONT_SIZE_LARGE ((unsigned int)(0.085f * Math::min((int)Renderer::getScreenHeight(), (int)Renderer::getScreenWidth())))
++// The font is drawn on a 16 pixel grid: on a 480 pixel screen only 16, 32 and 48 are sharp
++#define FONT_SIZE_MINI ((unsigned int)(0.0667f * Math::min((int)Renderer::getScreenHeight(), (int)Renderer::getScreenWidth())))
++#define FONT_SIZE_SMALL ((unsigned int)(0.0667f * Math::min((int)Renderer::getScreenHeight(), (int)Renderer::getScreenWidth())))
++#define FONT_SIZE_MEDIUM ((unsigned int)(0.0667f * Math::min((int)Renderer::getScreenHeight(), (int)Renderer::getScreenWidth())))
++#define FONT_SIZE_LARGE ((unsigned int)(0.0667f * Math::min((int)Renderer::getScreenHeight(), (int)Renderer::getScreenWidth())))
+ 
+ #ifdef WIN32
+ #define FONT_PATH_LIGHT ":/opensans_hebrew_condensed_light.ttf"
+ #define FONT_PATH_REGULAR ":/opensans_hebrew_condensed_regular.ttf"
+ #else
+-#define FONT_PATH_LIGHT ":/ubuntu_condensed.ttf" 
+-#define FONT_PATH_REGULAR ":/ubuntu_condensed.ttf" 
++#define FONT_PATH_LIGHT "/usr/share/fonts/rainyhearts/rainyhearts.ttf"
++#define FONT_PATH_REGULAR "/usr/share/fonts/rainyhearts/rainyhearts.ttf"
+ #endif
+ 
+ enum Alignment

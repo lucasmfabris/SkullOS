@@ -56,7 +56,9 @@ while true; do
         # Flash the RGB or power LED if available.
         led_flash
         BATCNT=0
-      elif [ "${AUDIBLEALERT}" = "1" ]; then
+      fi
+      # The spoken warning has its own setting and works beside the LED.
+      if [ "${AUDIBLEALERT}" = "1" ]; then
         say "BATTERY AT ${BATLEFT}%"
         BATCNT=0
       fi

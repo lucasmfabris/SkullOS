@@ -116,7 +116,9 @@ FN_B_PRESSED=false
 
 ### Volume repeat variables
 VOLUME_REPEAT_DELAY=0.3  # Initial delay before repeating starts (seconds)
-VOLUME_REPEAT_INTERVAL=0.1  # Interval between repeats (seconds)
+VOLUME_REPEAT_INTERVAL=0.05  # Interval between repeats (seconds)
+VOLUME_REPEAT_STEP=5  # Change on each repeat (percent)
+VOLUME_REPEAT_LEVEL=/tmp/.volume-repeat  # Level reached while repeating
 VOLUME_UP_PRESSED=false
 VOLUME_DOWN_PRESSED=false
 VOLUME_REPEAT_PID=""
@@ -138,6 +140,24 @@ FN_AB_ACTION_DOWN="$(get_setting key.function.ab.down)"
 [ -z "${FN_AB_ACTION_DOWN}" ] && FN_AB_ACTION_DOWN="wifictl disable"
 
 ### Volume repeat function
+osd_text() {
+    # On-screen messages follow the language of the interface
+    if [ "$(get_setting system.language)" = "pt_BR" ]; then
+        case "${1}" in
+            "Brightness") echo "Brilho"; return ;;
+            "Screenshot Saved") echo "Captura salva"; return ;;
+        esac
+    fi
+    echo "${1}"
+}
+
+show_volume() {
+    # Same level bar as the interface, which also shows an X when muted
+    local label="${1}%"
+    [ "${1}" = "0" ] && label="X"
+    /usr/bin/mako-notify "${label}" -no-es -volume "${1}"
+}
+
 start_volume_repeat() {
     local direction=$1
 
@@ -147,18 +167,23 @@ start_volume_repeat() {
     # Initial volume adjustment
     volume ${direction}
 
-    # Start background process for repeating volume adjustments
+    # Holding the button moves the level on its own until the button is
+    # released or the level reaches the end. Only the mixer is called here:
+    # saving the setting on every step is too slow on small devices.
     (
+        LEVEL=$(get_setting "audio.volume")
+        STEP=${VOLUME_REPEAT_STEP}
+        [ "${direction}" = "down" ] && STEP=-${VOLUME_REPEAT_STEP}
         sleep ${VOLUME_REPEAT_DELAY}
         while true; do
-            # Check if button is still pressed before adjusting
-            if { [ "${direction}" = "up" ] && [ "${VOLUME_UP_PRESSED}" = true ]; } || \
-               { [ "${direction}" = "down" ] && [ "${VOLUME_DOWN_PRESSED}" = true ]; }; then
-                volume ${direction}
-                sleep ${VOLUME_REPEAT_INTERVAL}
-            else
-                break
-            fi
+            LEVEL=$(( LEVEL + STEP ))
+            [ ${LEVEL} -lt 0 ] && LEVEL=0
+            [ ${LEVEL} -gt 100 ] && LEVEL=100
+            echo ${LEVEL} >${VOLUME_REPEAT_LEVEL}
+            pactl -- set-sink-volume @DEFAULT_SINK@ ${LEVEL}%
+            show_volume "${LEVEL}"
+            [ ${LEVEL} -eq 0 ] || [ ${LEVEL} -eq 100 ] && break
+            sleep ${VOLUME_REPEAT_INTERVAL}
         done
     ) &
 
@@ -173,6 +198,12 @@ stop_volume_repeat() {
         ${DEBUG} && log $0 "Stopped volume repeat with PID: ${VOLUME_REPEAT_PID}"
     fi
     VOLUME_REPEAT_PID=""
+
+    # Save the level the repeat stopped at
+    if [ -s "${VOLUME_REPEAT_LEVEL}" ]; then
+        volume $(<${VOLUME_REPEAT_LEVEL})
+    fi
+    rm -f ${VOLUME_REPEAT_LEVEL}
 }
 
 ### Skip shells and terminals so start scripts still clean up after their emulator.
@@ -248,7 +279,7 @@ execute_action() {
         ${FN_A_ACTION_UP}
         if [ "${FN_A_ACTION_UP}" == "brightness up" ]; then
           CUR_BRIGHTNESS=$(get_setting "display.brightness")
-          /usr/bin/mako-notify "Brightness: ${CUR_BRIGHTNESS}%" -no-es
+          /usr/bin/mako-notify "$(osd_text "Brightness"): ${CUR_BRIGHTNESS}%" -no-es
         fi
         ;;
       down)
@@ -256,7 +287,7 @@ execute_action() {
         ${FN_A_ACTION_DOWN}
         if [ "${FN_A_ACTION_DOWN}" == "brightness down" ]; then
           CUR_BRIGHTNESS=$(get_setting "display.brightness")
-          /usr/bin/mako-notify "Brightness: ${CUR_BRIGHTNESS}%" -no-es
+          /usr/bin/mako-notify "$(osd_text "Brightness"): ${CUR_BRIGHTNESS}%" -no-es
         fi
         ;;
     esac
@@ -404,7 +435,7 @@ set +e
           stop_volume_repeat
           if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
             CUR_VOLUME=$(get_setting "audio.volume")
-            /usr/bin/mako-notify "Volume: ${CUR_VOLUME}%" -no-es
+            show_volume "${CUR_VOLUME}"
           fi
         fi
       ;;
@@ -425,7 +456,7 @@ set +e
           stop_volume_repeat
           if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
             CUR_VOLUME=$(get_setting "audio.volume")
-            /usr/bin/mako-notify "Volume: ${CUR_VOLUME}%" -no-es
+            show_volume "${CUR_VOLUME}"
           fi
         fi
       ;;
@@ -500,7 +531,7 @@ set +e
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_DPAD_RIGHT_EVENT}${FUNCTION_HOTKEY_HAT_RIGHT_EVENT}: Brightness Up"
           brightness up
           CUR_BRIGHTNESS=$(get_setting "display.brightness")
-          /usr/bin/mako-notify "Brightness: ${CUR_BRIGHTNESS}%" -no-es
+          /usr/bin/mako-notify "$(osd_text "Brightness"): ${CUR_BRIGHTNESS}%" -no-es
         fi
       ;;
       (${FUNCTION_HOTKEY_DPAD_LEFT_EVENT}|${FUNCTION_HOTKEY_HAT_LEFT_EVENT})
@@ -508,7 +539,7 @@ set +e
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_DPAD_LEFT_EVENT}${FUNCTION_HOTKEY_HAT_LEFT_EVENT}: Brightness Down"
           brightness down
           CUR_BRIGHTNESS=$(get_setting "display.brightness")
-          /usr/bin/mako-notify "Brightness: ${CUR_BRIGHTNESS}%" -no-es
+          /usr/bin/mako-notify "$(osd_text "Brightness"): ${CUR_BRIGHTNESS}%" -no-es
         fi
       ;;
       (${FUNCTION_HOTKEY_TOUCH_EVENT})
@@ -523,7 +554,7 @@ set +e
           /usr/bin/rocknix-screenshot
           # Display notification if 'success' exit code
           SCREENSHOT_SUCCESS=$?
-          [ "$SCREENSHOT_SUCCESS" -eq 0 ] && /usr/bin/mako-notify "Screenshot Saved" -no-ra
+          [ "$SCREENSHOT_SUCCESS" -eq 0 ] && /usr/bin/mako-notify "$(osd_text "Screenshot Saved")" -no-ra
         fi
       ;;
      (${FUNCTION_HOTKEY_BTN_WEST_EVENT})

@@ -1,0 +1,1321 @@
+--- a/es-app/src/ApiSystem.cpp
++++ b/es-app/src/ApiSystem.cpp
+@@ -902,14 +902,29 @@
+ 	return executeEnumerationScript("/usr/bin/sh -lc \"/usr/bin/wifictl channels\"");
+ }
+ 
++// Their output only changes with a reboot
++static const std::string CPU_COMMAND = "/usr/bin/sh -lc \"echo \\\"default\\\"; tr \\\" \\\" \\\"\\n\\\" < /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors\" | grep \[a-z\]";
++static const std::string GPU_COMMAND = "/usr/bin/sh -lc \". /etc/profile.d/099-freqfunctions; get_available_gpu_governors\"";
++static const std::string SLEEP_COMMAND = "/usr/bin/sh -lc \"echo 'default off $(</sys/power/state)' | tr ' ' '\n' | grep -v 'disk'\"";
++static const std::string DISPLAY_COMMAND = "/usr/bin/sh -lc \"/usr/bin/wlr-randr | awk '/Modes/{flag=1;next}/Position/{flag=0}flag'\"";
++
++void ApiSystem::prefetchHardwareOptions()
++{
++	std::vector<std::string> commands = { CPU_COMMAND, GPU_COMMAND, SLEEP_COMMAND };
++	if (Utils::FileSystem::exists("/usr/bin/wlr-randr"))
++		commands.insert(commands.begin(), DISPLAY_COMMAND);
++
++	Utils::Platform::PrefetchOutput(commands);
++}
++
+ std::vector<std::string> ApiSystem::getAvailableCpuGovernors()
+ {
+-	return executeEnumerationScript("/usr/bin/sh -lc \"echo \\\"default\\\"; tr \\\" \\\" \\\"\\n\\\" < /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors\" | grep \[a-z\]");
++	return Utils::String::split(Utils::Platform::GetCachedOutput(CPU_COMMAND), '\n', true);
+ }
+ 
+ std::vector<std::string> ApiSystem::getAvailableGpuGovernors()
+ {
+-	return executeEnumerationScript("/usr/bin/sh -lc \". /etc/profile.d/099-freqfunctions; get_available_gpu_governors\"");
++	return Utils::String::split(Utils::Platform::GetCachedOutput(GPU_COMMAND), '\n', true);
+ }
+ 
+ std::vector<std::string> ApiSystem::getAvailableDisplayModes()
+@@ -920,7 +935,7 @@
+         return {};
+     }
+ 
+-    auto result = executeEnumerationScript("/usr/bin/sh -lc \"/usr/bin/wlr-randr | awk '/Modes/{flag=1;next}/Position/{flag=0}flag'\"");
++    auto result = Utils::String::split(Utils::Platform::GetCachedOutput(DISPLAY_COMMAND), '\n', true);
+ 
+     if (result.empty()) {
+         LOG(LogWarning) << "No display modes found from wlr-randr";
+@@ -941,7 +956,7 @@
+         return {"default","off"};
+     }
+ 
+-	return executeEnumerationScript("/usr/bin/sh -lc \"echo 'default off $(</sys/power/state)' | tr ' ' '\n' | grep -v 'disk'\"");
++	return Utils::String::split(Utils::Platform::GetCachedOutput(SLEEP_COMMAND), '\n', true);
+ }
+ 
+ std::string ApiSystem::getCurrentAudioOutputDevice() 
+--- a/es-app/src/ApiSystem.h
++++ b/es-app/src/ApiSystem.h
+@@ -298,6 +298,7 @@
+ 
+     /* OS Info */
+     std::vector<std::string> getAvailableCpuGovernors();
++    void prefetchHardwareOptions();
+ 	std::vector<std::string> getAvailableGpuGovernors();
+ 
+     /* Display Info */
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -162,10 +162,12 @@
+ 	const bool isMainMenu = isFullUI && mParent == nullptr;
+ 	if (isMainMenu)
+ 	{
++		prefetchSettings();
++
+ 		addEntry(_("GAME SETTINGS").c_str(), true, [this] { openGamesSettings(); }, "iconGames");
+ 		addEntry(_("SOUND SETTINGS").c_str(), true, [this] { openSoundSettings(); }, "iconSound");
+ 		addEntry(_("SYSTEM SETTINGS").c_str(), true, [this] { openSystemSettings(); }, "iconSystem");
+-		addEntry(_("USB CONNECTION").c_str(), true, [this] { openUsbSettings(); }, "iconNetwork");
++		addEntry(_("USB FUNCTIONS").c_str(), true, [this] { openUsbSettings(); }, "iconNetwork");
+ 		addEntry(_("EXTRA SETTINGS").c_str(), true, [this] { mWindow->pushGui(new GuiMenu(mWindow, true, this)); }, "iconAdvanced");
+ 		addEntry(_("POWER OFF").c_str(), true, [this] { openQuitMenu(); }, "iconQuit");
+ 	}
+@@ -213,6 +215,9 @@
+ 	else if (isFullUI)
+ 	{
+ #if defined(BATOCERA) || defined(ROCKNIX)
++		addEntry(_("GAME SETTINGS").c_str(), true, [this] { openExtraGamesSettings(); }, "iconGames");
++		addEntry(_("SOUND SETTINGS").c_str(), true, [this] { openExtraSoundSettings(); }, "iconSound");
++		addEntry(_("SYSTEM SETTINGS").c_str(), true, [this] { openExtraSystemSettings(); }, "iconSystem");
+ 		addEntry(GuiControllersSettings::getControllersSettingsLabel(), true, [window] { GuiControllersSettings::openControllersSettings(window); }, "iconControllers");
+ 		addEntry(_("USER INTERFACE SETTINGS").c_str(), true, [this] { openUISettings(); }, "iconUI");
+ 		addEntry(_("GAME COLLECTION SETTINGS").c_str(), true, [this] { openCollectionSystemSettings(); }, "iconAdvanced");
+@@ -286,6 +291,33 @@
+ 	}
+ }
+ 
++// The settings menus list what these scripts print, which stays the same until the next
++// boot. They run in the background when the menu opens, so that no submenu waits for them.
++void GuiMenu::prefetchSettings()
++{
++	std::string layout = SystemConf::getInstance()->get("system.kblayout");
++
++	std::vector<std::string> commands = {
++		"/usr/bin/timeinfo timezones",
++		"/usr/bin/rocknix-keyboard list-layouts",
++		"/usr/bin/rocknix-keyboard list-variants " + (layout.empty() ? "us" : layout),
++		"/usr/bin/getshaders",
++		"/usr/bin/getfilters"
++	};
++
++	if (Utils::Platform::GetEnv("DEVICE_DTB_SWITCH") == "true")
++	{
++		commands.insert(commands.begin(), "/usr/bin/device-switch --options");
++		commands.insert(commands.begin(), "/usr/bin/device-switch");
++	}
++
++	if (Utils::FileSystem::exists("/usr/bin/gpudriver"))
++		commands.push_back("/usr/bin/gpudriver --options");
++
++	ApiSystem::getInstance()->prefetchHardwareOptions();
++	Utils::Platform::PrefetchOutput(commands);
++}
++
+ void GuiMenu::openResetOptions()
+ {
+ 	Window *window = mWindow;
+@@ -424,44 +456,9 @@
+ 
+ void GuiMenu::addVersionInfo()
+ {
+-	std::string  buildDate = (Settings::getInstance()->getBool("Debug") ? std::string( "   (" + Utils::String::toUpper(PROGRAM_BUILT_STRING) + ")") : (""));
+-
+-	auto theme = ThemeData::getMenuTheme();
+-
+-	mVersion = std::make_shared<TextComponent>(mWindow);
+-	mVersion->setFont(theme->Footer.font);
+-	mVersion->setColor(theme->Footer.color);
+-
+-	mVersion->setLineSpacing(0);
+-
+-	std::string label;
+-
+-	if (!ApiSystem::getInstance()->getVersion().empty())
+-	{
+-		if (ApiSystem::getInstance()->getApplicationName() == "ROCKNIX")
+-			label = "ROCKNIX " + ApiSystem::getInstance()->getVersion() + " (" + ApiSystem::getInstance()->getVersion(true) + ")";
+-		else
+-		{
+-			std::string aboutInfo = ApiSystem::getInstance()->getApplicationName() + " V" + ApiSystem::getInstance()->getVersion();
+-			label = aboutInfo + buildDate;
+-		}		
+-	}
+-		
+-	if (!label.empty())
+-	{
+-		if (Renderer::ScreenSettings::fullScreenMenus())
+-		{
+-			mMenu.setSubTitle(label);
+-			mMenu.addButton(_("BACK"), _("go back"), [&] { delete this; });
+-		}
+-		else
+-		{
+-			mVersion->setHorizontalAlignment(ALIGN_CENTER);
+-			mVersion->setVerticalAlignment(ALIGN_CENTER);
+-			mVersion->setText(label);
+-			mMenu.setButtonGrid(mVersion);
+-		}
+-	}
++	// The version is in the system information, not here
++	if (Renderer::ScreenSettings::fullScreenMenus())
++		mMenu.addButton(_("BACK"), _("go back"), [&] { delete this; });
+ }
+ 
+ void GuiMenu::openScreensaverOptions() 
+@@ -714,11 +711,11 @@
+ 	    }
+ 
+ 	    if(stopped && !started) {
+-	      window->displayNotificationMessage(_U("\uF011  ") + _("DMDSERVER stopped"));
++	      window->displayNotificationMessage(_("DMDSERVER stopped"));
+ 	    } else if(stopped && started) {
+-	      window->displayNotificationMessage(_U("\uF011  ") + _("DMDSERVER restarted"));
++	      window->displayNotificationMessage(_("DMDSERVER restarted"));
+ 	    } else if(!stopped && started) {
+-	      window->displayNotificationMessage(_U("\uF011  ") + _("DMDSERVER started"));
++	      window->displayNotificationMessage(_("DMDSERVER started"));
+ 	    }
+ 	  }
+ 	});
+@@ -1382,7 +1379,7 @@
+ 	s->onFinalize([s, window]
+ 	{					
+ 		if (s->getVariable("reboot"))
+-			window->displayNotificationMessage(_U("\uF011  ") + _("REBOOT REQUIRED TO APPLY THE NEW CONFIGURATION"));
++			window->displayNotificationMessage(_("REBOOT REQUIRED TO APPLY THE NEW CONFIGURATION"));
+ 
+ 		if (s->getVariable("reloadAll"))
+ 		{
+@@ -1523,10 +1520,10 @@
+ 	      {
+ 		if(service_torrent_btn_enabled) {
+ 		  ApiSystem::getInstance()->enableService("batocera_torrent", true);
+-		  mWindow->displayNotificationMessage(_U("\uF011  ") + _("Torrent update service started"));
++		  mWindow->displayNotificationMessage(_("Torrent update service started"));
+ 		} else {
+ 		  ApiSystem::getInstance()->enableService("batocera_torrent", false);
+-		  mWindow->displayNotificationMessage(_U("\uF011  ") + _("Torrent update service stopped"));
++		  mWindow->displayNotificationMessage(_("Torrent update service stopped"));
+ 		}
+ 
+ 		delete updateGui;
+@@ -1574,16 +1571,7 @@
+ static std::vector<std::pair<std::string, std::string>> getScriptOutput(const std::string& command)
+ {
+ 	std::vector<std::pair<std::string, std::string>> results;
+-	std::array<char, 128> buffer;
+-	std::string result;
+-	std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(command.c_str(), "r"), pclose);
+-	if (!pipe) return results;
+-
+-	while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
+-		result += buffer.data();
+-	}
+-
+-	std::stringstream ss(result);
++	std::stringstream ss(Utils::Platform::GetCachedOutput(command));
+ 	std::string line;
+ 	while (std::getline(ss, line))
+ 	{
+@@ -1664,17 +1652,11 @@
+ 	window->pushGui(s);
+ }
+ 
+-void GuiMenu::openSystemSettings() 
++void GuiMenu::openSystemSettings()
+ {
+ 	Window *window = mWindow;
+ 
+ 	auto s = new GuiSettings(mWindow, _("SYSTEM SETTINGS").c_str());
+-	bool isFullUI = UIModeController::getInstance()->isUIModeFull();
+-
+-	s->addGroup(_("SYSTEM"));
+-
+-	// System informations
+-	s->addEntry(_("INFORMATION"), true, [this] { openSystemInformations(); });
+ 
+ 	// language choice
+ 	auto language_choice = std::make_shared<OptionListComponent<std::string> >(window, _("LANGUAGE"), false);
+@@ -1701,6 +1683,267 @@
+ 		}		
+ 	});
+ 
++	// Timezone
++#if defined(ROCKNIX)
++	auto tzChoices = std::make_shared<OptionListComponent<std::string> >(mWindow, _("SELECT YOUR TIME ZONE"), false);
++	std::string currentTZ = SystemConf::getInstance()->get("system.timezone");
++	if (currentTZ.empty())
++		currentTZ = std::string(Utils::Platform::GetShOutput(R"(/usr/bin/timeinfo current_timezone)"));
++	std::string tz;
++	for(std::stringstream ss(Utils::Platform::GetCachedShOutput(R"(/usr/bin/timeinfo timezones)")); getline(ss, tz, ','); ) {
++		tzChoices->add(tz == "America/Sao_Paulo" ? _("BRASILIA TIME") : tz, tz, currentTZ == tz);
++	}
++	s->addWithLabel(_("TIMEZONE"), tzChoices);
++	s->addSaveFunc([tzChoices] {
++		if (tzChoices->changed()) {
++			std::string selectedTimezone = tzChoices->getSelected();
++			Utils::Platform::runSystemCommand("ln -sf /usr/share/zoneinfo/" + selectedTimezone + " $(readlink /etc/localtime)", "", nullptr);
++		}
++		SystemConf::getInstance()->set("system.timezone", tzChoices->getSelected());
++	});
++#else
++	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::ScriptId::TIMEZONES))
++	{
++		VectorEx<std::string> availableTimezones = ApiSystem::getInstance()->getTimezones();
++		if (availableTimezones.size() > 0)
++		{
++			std::string currentTZ = ApiSystem::getInstance()->getCurrentTimezone();
++			if (currentTZ.empty() || !availableTimezones.any([currentTZ](const std::string& tz) { return tz == currentTZ; }))
++				currentTZ = "Europe/Paris";
++
++			auto tzChoices = std::make_shared<OptionListComponent<std::string> >(mWindow, _("SELECT YOUR TIME ZONE"), false);
++
++			for (auto tz : availableTimezones)
++				tzChoices->add(_(Utils::String::toUpper(tz).c_str()), tz, currentTZ == tz);
++
++			s->addWithLabel(_("TIME ZONE"), tzChoices);
++			s->addSaveFunc([tzChoices] 
++			{
++				if (SystemConf::getInstance()->set("system.timezone", tzChoices->getSelected()))
++					ApiSystem::getInstance()->setTimezone(tzChoices->getSelected());
++			});
++		}
++	}
++#endif
++
++	// brightness
++	std::vector<BrightnessDevice> brightnesses;
++	if (ApiSystem::getInstance()->getBrightness(brightnesses))
++	{
++	  int n = 0;
++	  bool dualScreen = Utils::Platform::GetEnv("DEVICE_HAS_DUAL_SCREEN") == "true";
++	  for (auto brightness : brightnesses) {
++	    n++;
++            if (n > 1 && !dualScreen)
++              break;
++	    auto brightnessComponent = std::make_shared<SliderComponent>(mWindow, 5.f, 100.f, 5.f, "%");
++	    brightnessComponent->setValue(brightness.value);
++	    brightnessComponent->setOnValueChanged([n, brightness](const float &newVal)
++	    {
++	      BrightnessDevice brightness_new = brightness;
++	      brightness_new.value = (int)Math::round(newVal);
++
++	      ApiSystem::getInstance()->setBrightness(brightness_new);
++#if !WIN32
++	      std::string nstr = "";
++	      if(n > 1) {
++		nstr = std::to_string(n);
++	      }
++	      SystemConf::getInstance()->set("display.brightness"+nstr, std::to_string((int)Math::round(newVal)));
++#endif
++	    });
++
++	    std::string lnstr = "";
++	    if(n > 1) {
++	      lnstr = " " + std::to_string(n);
++	    }
++	    s->addWithLabel(_("SCREEN BRIGHTNESS") + lnstr, brightnessComponent);
++	  }
++	}
++
++#if defined(ROCKNIX)
++	// Bottom screen content - only visible when 2+ displays detected
++  if (Utils::Platform::GetEnv("DEVICE_HAS_DUAL_SCREEN") == "true"){
++	if (brightnesses.size() >= 2)
++	{    
++		auto bottomScreenType = std::make_shared<OptionListComponent<std::string>>(mWindow, _("BOTTOM SCREEN CONTENT"), false);
++		std::string selectedBottomScreenType = SystemConf::getInstance()->get("rocknix.bottomscreen.type");
++		if (selectedBottomScreenType.empty())
++			selectedBottomScreenType = "vc";
++
++		bottomScreenType->add(_("OFF"), "off", selectedBottomScreenType == "off");
++		bottomScreenType->add(_("VIRTUAL CONSOLE"), "vc", selectedBottomScreenType == "vc");
++
++		if (!bottomScreenType->hasSelection())
++			bottomScreenType->selectFirstItem();
++
++		s->addWithLabel(_("BOTTOM SCREEN CONTENT"), bottomScreenType);
++		s->addSaveFunc([bottomScreenType]
++		{
++			if (bottomScreenType->changed())
++			{
++				SystemConf::getInstance()->set("rocknix.bottomscreen.type", bottomScreenType->getSelected());
++				SystemConf::getInstance()->saveSystemConf();
++			}
++		});
++	}
++  }
++#endif
++
++    // Default Display mode
++    std::vector<std::string> availableDisplayModes = ApiSystem::getInstance()->getAvailableDisplayModes();
++    if (availableDisplayModes.size() > 1){
++        auto optionsDisplayModes = std::make_shared<OptionListComponent<std::string> >(mWindow, _("DISPLAY MODE"), false);
++        std::string selectedDisplayMode = SystemConf::getInstance()->get("system.display_mode");
++        for (auto it = availableDisplayModes.begin(); it != availableDisplayModes.end(); it++)
++        {
++            if (selectedDisplayMode.empty() && ((*it).find("preferred") != std::string::npos))
++            {
++                (*it) = (*it).substr((*it).find("px, ") + 4);
++                (*it) = (*it).substr(0, (*it).find(" Hz") + 3);
++                selectedDisplayMode = (*it);
++                continue;
++            }
++
++            // Remove resolution at start, and any trailing markers, e.g. "preferred" or  "current"
++            (*it) = (*it).substr((*it).find("px, ") + 4);
++            (*it) = (*it).substr(0, (*it).find(" Hz") + 3);
++        }
++        bool cfound = false;
++        for (auto it = availableDisplayModes.begin(); it != availableDisplayModes.end(); it++)
++        {
++	        optionsDisplayModes->add((*it), (*it), selectedDisplayMode == (*it));
++	        if (selectedDisplayMode == (*it))
++		        cfound = true;
++        }
++
++        if (!cfound)
++            optionsDisplayModes->add(selectedDisplayMode, selectedDisplayMode, true);
++
++        s->addWithLabel(_("DISPLAY MODE"), optionsDisplayModes);
++        s->addSaveFunc([selectedDisplayMode, optionsDisplayModes]
++        {
++            if (optionsDisplayModes->changed())
++            {
++                SystemConf::getInstance()->set("system.display_mode", optionsDisplayModes->getSelected());
++                SystemConf::getInstance()->saveSystemConf();
++                Utils::Platform::runSystemCommand("/usr/bin/sh -lc \". /etc/profile.d/010-wlr-randr; set_refresh_rate "+ optionsDisplayModes->getSelected() + "\"", "", nullptr);
++            }
++        });
++    }
++
++	// Time without input until the menu turns black
++	auto screenOff = std::make_shared<OptionListComponent<std::string>>(mWindow, _("TURN SCREEN OFF AFTER"), false);
++	int screenOffTime = Settings::getInstance()->getInt("ScreenSaverTime") / 60000;
++
++	std::set<int> screenOffTimes = { 1, 2, 5, 10, 15, 30, 60 };
++	if (screenOffTime > 0)
++		screenOffTimes.insert(screenOffTime);
++
++	screenOff->add(_("NEVER"), "0", screenOffTime == 0);
++	for (int minutes : screenOffTimes)
++		screenOff->add(std::to_string(minutes) + " min", std::to_string(minutes), screenOffTime == minutes);
++
++	s->addWithLabel(_("TURN SCREEN OFF AFTER"), screenOff);
++	s->addSaveFunc([screenOff]
++	{
++		if (!screenOff->changed())
++			return;
++
++		Settings::getInstance()->setInt("ScreenSaverTime", Utils::String::toInteger(screenOff->getSelected()) * 60000);
++		PowerSaver::updateTimeouts();
++	});
++
++	if (Utils::Platform::GetEnv("DEVICE_LED_CONTROL") == "true"){
++		// Provides LED management
++		auto optionsColors = std::make_shared<OptionListComponent<std::string> >(mWindow, _("LED COLOR"), false);
++		std::vector<std::string> availableColors = ApiSystem::getInstance()->getAvailableColors();
++		std::string selectedColors = SystemConf::getInstance()->get("led.color");
++		if (selectedColors.empty())
++			selectedColors = "default";
++		bool lfound = false;
++		for (auto it = availableColors.begin(); it != availableColors.end(); it++)
++		{
++			optionsColors->add(_((*it).c_str()), (*it), selectedColors == (*it));
++			if (selectedColors == (*it))
++			        lfound = true;
++		}
++		if (!lfound)
++			optionsColors->add(_(selectedColors.c_str()), selectedColors, true);
++		s->addWithLabel(_("LED COLOR"), optionsColors);
++
++		optionsColors->setSelectedChangedCallback([](const std::string& newColor) {
++			SystemConf::getInstance()->set("led.color", newColor);
++			SystemConf::getInstance()->saveSystemConf();
++			Utils::Platform::runSystemCommand("/usr/bin/sh -lc \"/usr/bin/ledcontrol " + newColor + "\"", "", nullptr);
++		});
++
++		s->addSaveFunc([optionsColors] {
++			SystemConf::getInstance()->set("led.color", optionsColors->getSelected());
++		});
++	}
++
++	if (Utils::Platform::GetEnv("DEVICE_DTB_SWITCH") == "true"){
++		// Switch device dtb between e.g. the R33S & R36S
++
++		const std::string devSwitchScript = "/usr/bin/device-switch";
++		auto optionsDeviceSwitch = std::make_shared<OptionListComponent<std::string> >(mWindow, _("DEVICE NAME"), false);
++		std::string selectedDevice = std::string(Utils::Platform::GetCachedShOutput(R"(/usr/bin/device-switch)"));
++		if (selectedDevice.empty())
++			selectedDevice = "unknown";
++
++		std::string a;
++		for(std::stringstream ss(Utils::Platform::GetCachedShOutput(R"(/usr/bin/device-switch --options)")); getline(ss, a, ' '); ) {
++			optionsDeviceSwitch->add(a, a, a == selectedDevice);
++		}
++		s->addWithLabel(_("DEVICE NAME"), optionsDeviceSwitch);
++
++		s->addSaveFunc([this, window, devSwitchScript, optionsDeviceSwitch, selectedDevice] {
++			if (optionsDeviceSwitch->changed()) {
++				Utils::Platform::runSystemCommand(devSwitchScript + " " + optionsDeviceSwitch->getSelected(), "", nullptr);
++				Utils::Platform::ForgetOutput(devSwitchScript);
++				window->pushGui(new GuiMsgBox(window, _("Device will be switched on next reboot"),
++					_("Reboot now"), [] { Utils::Platform::quitES(Utils::Platform::QuitMode::REBOOT); },
++					_("later"), nullptr)
++				);
++			}
++		});
++        }
++
++	auto pthis = this;
++	s->onFinalize([s, pthis, window]
++	{
++		if (s->getVariable("exitreboot") && Settings::getInstance()->getBool("ExitOnRebootRequired"))
++		{
++			Utils::Platform::quitES(Utils::Platform::QuitMode::QUIT);
++			return;
++		}
++		
++		if (s->getVariable("reboot") || s->getVariable("exitreboot"))
++			window->displayNotificationMessage(_("REBOOT REQUIRED TO APPLY THE NEW CONFIGURATION"));
++
++		if (s->getVariable("reloadGuiMenu"))
++		{
++			delete pthis;
++			window->pushGui(new GuiMenu(window, false));
++		}
++	});
++
++	mWindow->pushGui(s);
++}
++
++void GuiMenu::openExtraSystemSettings()
++{
++	Window *window = mWindow;
++
++	auto s = new GuiSettings(mWindow, _("SYSTEM SETTINGS").c_str());
++	bool isFullUI = UIModeController::getInstance()->isUIModeFull();
++
++	s->addGroup(_("SYSTEM"));
++
++	// System informations
++	s->addEntry(_("INFORMATION"), true, [this] { openSystemInformations(); });
++
+ 	// Keyboard layout & variant
+ #if !WIN32
+ 	
+@@ -1787,49 +2030,6 @@
+ 	});
+ #endif
+ 
+-	// Timezone
+-#if defined(ROCKNIX)
+-	auto tzChoices = std::make_shared<OptionListComponent<std::string> >(mWindow, _("SELECT YOUR TIME ZONE"), false);
+-	std::string currentTZ = SystemConf::getInstance()->get("system.timezone");
+-	if (currentTZ.empty())
+-		currentTZ = std::string(Utils::Platform::GetShOutput(R"(/usr/bin/timeinfo current_timezone)"));
+-	std::string tz;
+-	for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/timeinfo timezones)")); getline(ss, tz, ','); ) {
+-		tzChoices->add(tz, tz, currentTZ == tz);
+-	}
+-	s->addWithLabel(_("TIMEZONE"), tzChoices);
+-	s->addSaveFunc([tzChoices] {
+-		if (tzChoices->changed()) {
+-			std::string selectedTimezone = tzChoices->getSelected();
+-			Utils::Platform::runSystemCommand("ln -sf /usr/share/zoneinfo/" + selectedTimezone + " $(readlink /etc/localtime)", "", nullptr);
+-		}
+-		SystemConf::getInstance()->set("system.timezone", tzChoices->getSelected());
+-	});
+-#else
+-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::ScriptId::TIMEZONES))
+-	{
+-		VectorEx<std::string> availableTimezones = ApiSystem::getInstance()->getTimezones();
+-		if (availableTimezones.size() > 0)
+-		{
+-			std::string currentTZ = ApiSystem::getInstance()->getCurrentTimezone();
+-			if (currentTZ.empty() || !availableTimezones.any([currentTZ](const std::string& tz) { return tz == currentTZ; }))
+-				currentTZ = "Europe/Paris";
+-
+-			auto tzChoices = std::make_shared<OptionListComponent<std::string> >(mWindow, _("SELECT YOUR TIME ZONE"), false);
+-
+-			for (auto tz : availableTimezones)
+-				tzChoices->add(_(Utils::String::toUpper(tz).c_str()), tz, currentTZ == tz);
+-
+-			s->addWithLabel(_("TIME ZONE"), tzChoices);
+-			s->addSaveFunc([tzChoices] 
+-			{
+-				if (SystemConf::getInstance()->set("system.timezone", tzChoices->getSelected()))
+-					ApiSystem::getInstance()->setTimezone(tzChoices->getSelected());
+-			});
+-		}
+-	}
+-#endif
+-
+ 	// Clock time format (14:42 or 2:42 pm)
+ 	s->addSwitch(_("SHOW CLOCK IN 12-HOUR FORMAT"), "ClockMode12", true);
+ 
+@@ -1964,116 +2164,6 @@
+ 	}
+ #endif
+ 
+-#if defined(BATOCERA) || defined(ROCKNIX)
+-	s->addGroup(_("HARDWARE"));
+-#endif
+-
+-	// brightness
+-	std::vector<BrightnessDevice> brightnesses;
+-	if (ApiSystem::getInstance()->getBrightness(brightnesses))
+-	{
+-	  int n = 0;
+-	  bool dualScreen = Utils::Platform::GetEnv("DEVICE_HAS_DUAL_SCREEN") == "true";
+-	  for (auto brightness : brightnesses) {
+-	    n++;
+-            if (n > 1 && !dualScreen)
+-              break;
+-	    auto brightnessComponent = std::make_shared<SliderComponent>(mWindow, 5.f, 100.f, 5.f, "%");
+-	    brightnessComponent->setValue(brightness.value);
+-	    brightnessComponent->setOnValueChanged([n, brightness](const float &newVal)
+-	    {
+-	      BrightnessDevice brightness_new = brightness;
+-	      brightness_new.value = (int)Math::round(newVal);
+-
+-	      ApiSystem::getInstance()->setBrightness(brightness_new);
+-#if !WIN32
+-	      std::string nstr = "";
+-	      if(n > 1) {
+-		nstr = std::to_string(n);
+-	      }
+-	      SystemConf::getInstance()->set("display.brightness"+nstr, std::to_string((int)Math::round(newVal)));
+-#endif
+-	    });
+-
+-	    std::string lnstr = "";
+-	    if(n > 1) {
+-	      lnstr = " " + std::to_string(n);
+-	    }
+-	    s->addWithLabel(_("SCREEN BRIGHTNESS") + lnstr, brightnessComponent);
+-	  }
+-	}
+-
+-#if defined(ROCKNIX)
+-	// Bottom screen content - only visible when 2+ displays detected
+-  if (Utils::Platform::GetEnv("DEVICE_HAS_DUAL_SCREEN") == "true"){
+-	if (brightnesses.size() >= 2)
+-	{    
+-		auto bottomScreenType = std::make_shared<OptionListComponent<std::string>>(mWindow, _("BOTTOM SCREEN CONTENT"), false);
+-		std::string selectedBottomScreenType = SystemConf::getInstance()->get("rocknix.bottomscreen.type");
+-		if (selectedBottomScreenType.empty())
+-			selectedBottomScreenType = "vc";
+-
+-		bottomScreenType->add(_("OFF"), "off", selectedBottomScreenType == "off");
+-		bottomScreenType->add(_("VIRTUAL CONSOLE"), "vc", selectedBottomScreenType == "vc");
+-
+-		if (!bottomScreenType->hasSelection())
+-			bottomScreenType->selectFirstItem();
+-
+-		s->addWithLabel(_("BOTTOM SCREEN CONTENT"), bottomScreenType);
+-		s->addSaveFunc([bottomScreenType]
+-		{
+-			if (bottomScreenType->changed())
+-			{
+-				SystemConf::getInstance()->set("rocknix.bottomscreen.type", bottomScreenType->getSelected());
+-				SystemConf::getInstance()->saveSystemConf();
+-			}
+-		});
+-	}
+-  }
+-#endif
+-
+-    // Default Display mode
+-    std::vector<std::string> availableDisplayModes = ApiSystem::getInstance()->getAvailableDisplayModes();
+-    if (availableDisplayModes.size() > 1){
+-        auto optionsDisplayModes = std::make_shared<OptionListComponent<std::string> >(mWindow, _("DISPLAY MODE"), false);
+-        std::string selectedDisplayMode = SystemConf::getInstance()->get("system.display_mode");
+-        for (auto it = availableDisplayModes.begin(); it != availableDisplayModes.end(); it++)
+-        {
+-            if (selectedDisplayMode.empty() && ((*it).find("preferred") != std::string::npos))
+-            {
+-                (*it) = (*it).substr((*it).find("px, ") + 4);
+-                (*it) = (*it).substr(0, (*it).find(" Hz") + 3);
+-                selectedDisplayMode = (*it);
+-                continue;
+-            }
+-
+-            // Remove resolution at start, and any trailing markers, e.g. "preferred" or  "current"
+-            (*it) = (*it).substr((*it).find("px, ") + 4);
+-            (*it) = (*it).substr(0, (*it).find(" Hz") + 3);
+-        }
+-        bool cfound = false;
+-        for (auto it = availableDisplayModes.begin(); it != availableDisplayModes.end(); it++)
+-        {
+-	        optionsDisplayModes->add((*it), (*it), selectedDisplayMode == (*it));
+-	        if (selectedDisplayMode == (*it))
+-		        cfound = true;
+-        }
+-
+-        if (!cfound)
+-            optionsDisplayModes->add(selectedDisplayMode, selectedDisplayMode, true);
+-
+-        s->addWithLabel(_("DISPLAY MODE"), optionsDisplayModes);
+-        s->addSaveFunc([selectedDisplayMode, optionsDisplayModes]
+-        {
+-            if (optionsDisplayModes->changed())
+-            {
+-                SystemConf::getInstance()->set("system.display_mode", optionsDisplayModes->getSelected());
+-                SystemConf::getInstance()->saveSystemConf();
+-                Utils::Platform::runSystemCommand("/usr/bin/sh -lc \". /etc/profile.d/010-wlr-randr; set_refresh_rate "+ optionsDisplayModes->getSelected() + "\"", "", nullptr);
+-            }
+-        });
+-    }
+-
+ 	if (Utils::Platform::GetEnv("DEVICE_PWR_LED_CONTROL") == "true") {
+ 		// Disable Power LED
+ 		auto pwr_led_disabled = std::make_shared<SwitchComponent>(mWindow);
+@@ -2086,35 +2176,6 @@
+ 		});
+ 	}
+ 
+-	if (Utils::Platform::GetEnv("DEVICE_LED_CONTROL") == "true"){
+-		// Provides LED management
+-		auto optionsColors = std::make_shared<OptionListComponent<std::string> >(mWindow, _("LED COLOR"), false);
+-		std::vector<std::string> availableColors = ApiSystem::getInstance()->getAvailableColors();
+-		std::string selectedColors = SystemConf::getInstance()->get("led.color");
+-		if (selectedColors.empty())
+-			selectedColors = "default";
+-		bool lfound = false;
+-		for (auto it = availableColors.begin(); it != availableColors.end(); it++)
+-		{
+-			optionsColors->add((*it), (*it), selectedColors == (*it));
+-			if (selectedColors == (*it))
+-			        lfound = true;
+-		}
+-		if (!lfound)
+-			optionsColors->add(selectedColors, selectedColors, true);
+-		s->addWithLabel(_("LED COLOR"), optionsColors);
+-
+-		optionsColors->setSelectedChangedCallback([](const std::string& newColor) {
+-			SystemConf::getInstance()->set("led.color", newColor);
+-			SystemConf::getInstance()->saveSystemConf();
+-			Utils::Platform::runSystemCommand("/usr/bin/sh -lc \"/usr/bin/ledcontrol " + newColor + "\"", "", nullptr);
+-		});
+-
+-		s->addSaveFunc([optionsColors] {
+-			SystemConf::getInstance()->set("led.color", optionsColors->getSelected());
+-		});
+-	}
+-
+ 	if (Utils::Platform::GetEnv("DEVICE_LED_BRIGHTNESS") == "true"){
+ 	        // Sets LED brightness
+ 	        auto optionsLEDBrightness = std::make_shared<OptionListComponent<std::string> >(mWindow, _("LED BRIGHTNESS"), false);
+@@ -2141,33 +2202,6 @@
+ 		s->addEntry(_("ANALOG STICKS LED COLOR"), true, [this] { openAnalogSticksLedControls(); });
+ 	}
+ 
+-	if (Utils::Platform::GetEnv("DEVICE_DTB_SWITCH") == "true"){
+-		s->addGroup(_("DEVICE"));
+-		// Switch device dtb between e.g. the R33S & R36S
+-
+-		const std::string devSwitchScript = "/usr/bin/device-switch";
+-		auto optionsDeviceSwitch = std::make_shared<OptionListComponent<std::string> >(mWindow, _("THIS DEVICE IS"), false);
+-		std::string selectedDevice = std::string(Utils::Platform::GetShOutput(R"(/usr/bin/device-switch)"));
+-		if (selectedDevice.empty())
+-			selectedDevice = "unknown";
+-
+-		std::string a;
+-		for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/device-switch --options)")); getline(ss, a, ' '); ) {
+-			optionsDeviceSwitch->add(a, a, a == selectedDevice);
+-		}
+-		s->addWithLabel(_("THIS DEVICE IS"), optionsDeviceSwitch);
+-
+-		s->addSaveFunc([this, window, devSwitchScript, optionsDeviceSwitch, selectedDevice] {
+-			if (optionsDeviceSwitch->changed()) {
+-				Utils::Platform::runSystemCommand(devSwitchScript + " " + optionsDeviceSwitch->getSelected(), "", nullptr);
+-				window->pushGui(new GuiMsgBox(window, _("Device will be switched on next reboot"),
+-					_("Reboot now"), [] { Utils::Platform::quitES(Utils::Platform::QuitMode::REBOOT); },
+-					_("later"), nullptr)
+-				);
+-			}
+-		});
+-        }
+-
+ 	if (Utils::Platform::GetEnv("DEVICE_MMC_EJECT") != "false") {
+ 		s->addGroup(_("STORAGE"));
+ 		// Provides a mechanism to disable use of the second device
+@@ -2262,8 +2296,8 @@
+ 	{
+ 		if (optionsGovernors->changed()) {
+ 			SystemConf::getInstance()->set("system.cpugovernor", optionsGovernors->getSelected());
++			Utils::Platform::runSystemCommand("/usr/bin/sh -lc \". /etc/profile.d/099-freqfunctions; "+ optionsGovernors->getSelected() + "\"", "", nullptr);
+ 		}
+-		Utils::Platform::runSystemCommand("/usr/bin/sh -lc \". /etc/profile.d/099-freqfunctions; "+ optionsGovernors->getSelected() + "\"", "", nullptr);
+ 	});
+ 
+ 	// GPU performance mode with enhanced power savings
+@@ -2292,8 +2326,8 @@
+ 	{
+ 		if (optionsGpuGovernors->changed()) {
+ 			SystemConf::getInstance()->set("system.gpuperf", optionsGpuGovernors->getSelected());
++			Utils::Platform::runSystemCommand("/usr/bin/sh -lc \". /etc/profile.d/099-freqfunctions; gpu_performance_level "+ optionsGpuGovernors->getSelected() + "\"", "", nullptr);
+ 		}
+-		Utils::Platform::runSystemCommand("/usr/bin/sh -lc \". /etc/profile.d/099-freqfunctions; gpu_performance_level "+ optionsGpuGovernors->getSelected() + "\"", "", nullptr);
+ 	});
+ 
+ 	if (Utils::Platform::GetEnv("DEVICE_TURBO_MODE") == "true"){
+@@ -2386,7 +2420,7 @@
+ 		auto optionsGpuDriver = std::make_shared<OptionListComponent<std::string> >(mWindow, _("GPU DRIVER"), false);
+ 		std::string selectedGpuDriver = std::string(Utils::Platform::GetShOutput(R"(/usr/bin/gpudriver)"));
+ 		std::string a;
+-		for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/gpudriver --options)")); getline(ss, a, ' '); ) {
++		for(std::stringstream ss(Utils::Platform::GetCachedShOutput(R"(/usr/bin/gpudriver --options)")); getline(ss, a, ' '); ) {
+ 			optionsGpuDriver->add(a, a, a == selectedGpuDriver);
+ 		}
+ 		s->addWithLabel(_("GPU DRIVER"), optionsGpuDriver);
+@@ -3221,8 +3255,7 @@
+ 		s->addEntry(_("SYSTEM MANAGEMENT AND RESET"), true, [this] { openResetOptions(); });
+ 	}
+ 
+-	auto pthis = this;
+-	s->onFinalize([s, pthis, window]
++	s->onFinalize([s, window]
+ 	{
+ 		if (s->getVariable("exitreboot") && Settings::getInstance()->getBool("ExitOnRebootRequired"))
+ 		{
+@@ -3231,13 +3264,8 @@
+ 		}
+ 		
+ 		if (s->getVariable("reboot") || s->getVariable("exitreboot"))
+-			window->displayNotificationMessage(_U("\uF011  ") + _("REBOOT REQUIRED TO APPLY THE NEW CONFIGURATION"));
++			window->displayNotificationMessage(_("REBOOT REQUIRED TO APPLY THE NEW CONFIGURATION"));
+ 
+-		if (s->getVariable("reloadGuiMenu"))
+-		{
+-			delete pthis;
+-			window->pushGui(new GuiMenu(window, false));
+-		}
+ 	});
+ 
+ 	mWindow->pushGui(s);
+@@ -3760,7 +3788,7 @@
+ 		}
+ #else
+ 			std::string shader;
+-			for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/getshaders)")); getline(ss, shader, ','); )
++			for(std::stringstream ss(Utils::Platform::GetCachedShOutput(R"(/usr/bin/getshaders)")); getline(ss, shader, ','); )
+ 				item->add(pgettext("game_options", Utils::String::toUpper(shader).c_str()), shader, storedValue == shader);
+ #endif
+ 	}
+@@ -3781,7 +3809,7 @@
+ 		}
+ #else
+ 			std::string videofilter;
+-			for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/getfilters)")); getline(ss, videofilter, ','); )
++			for(std::stringstream ss(Utils::Platform::GetCachedShOutput(R"(/usr/bin/getfilters)")); getline(ss, videofilter, ','); )
+ 				item->add(pgettext("game_options", Utils::String::toUpper(videofilter).c_str()), videofilter, storedValue == videofilter);
+ #endif
+ 	}
+@@ -4008,18 +4036,29 @@
+ 	}
+ }
+ 
+-void GuiMenu::openGamesSettings() 
++void GuiMenu::openGamesSettings()
+ {
+ 	Window* window = mWindow;
+ 
+ 	auto s = new GuiSettings(mWindow, _("GAME SETTINGS").c_str());
+ 
+-	s->addGroup(_("TOOLS"));
+-
+ 	// Game List Update
+ 	s->addEntry(_("UPDATE GAMELISTS"), false, [this, window] { updateGameLists(window); });
+ 
+-	s->addEntry(_("MOONLIGHT GAME STREAMING"), false, [this, window] { GuiMoonlight::show(mWindow); });
++	// AUTO SAVE/LOAD
++	auto autosave_enabled = std::make_shared<SwitchComponent>(mWindow);
++	autosave_enabled->setState(SystemConf::getInstance()->get("global.autosave") == "1");
++	s->addWithDescription(_("AUTO SAVE/LOAD"), _("Load latest savestate on game launch and savestate when exiting game."), autosave_enabled);
++	s->addSaveFunc([autosave_enabled] { SystemConf::getInstance()->set("global.autosave", autosave_enabled->getState() ? "1" : ""); });
++
++	mWindow->pushGui(s);
++}
++
++void GuiMenu::openExtraGamesSettings()
++{
++	Window* window = mWindow;
++
++	auto s = new GuiSettings(mWindow, _("GAME SETTINGS").c_str());
+ 
+ 	if (SystemConf::getInstance()->getBool("global.retroachievements") && !Settings::getInstance()->getBool("RetroachievementsMenuitem") && SystemConf::getInstance()->get("global.retroachievements.username") != "")
+ 	{
+@@ -4059,23 +4098,6 @@
+ 	// Custom config for systems
+ 	s->addGroup(_("SAVESTATES"));
+ 
+-	// AUTO SAVE/LOAD
+-	auto autosave_enabled = std::make_shared<SwitchComponent>(mWindow);
+-	autosave_enabled->setState(SystemConf::getInstance()->get("global.autosave") == "1");
+-	s->addWithDescription(_("AUTO SAVE/LOAD"), _("Load latest savestate on game launch and savestate when exiting game."), autosave_enabled);
+-	s->addSaveFunc([autosave_enabled] { SystemConf::getInstance()->set("global.autosave", autosave_enabled->getState() ? "1" : ""); });
+-
+-	// INCREMENTAL SAVESTATES
+-	auto incrementalSaveStates = std::make_shared<OptionListComponent<std::string>>(mWindow, _("INCREMENTAL SAVESTATES"));
+-	incrementalSaveStates->addRange({
+-		{ _("INCREMENT PER SAVE"), _("Never overwrite old savestates, always make new ones."), "" }, // Don't use 1 -> 1 is YES, auto too
+-		{ _("INCREMENT SLOT"), _("Increment slot on a new game."), "0" },
+-		{ _("DO NOT INCREMENT"), _("Use current slot on a new game."), "2" } },
+-		SystemConf::getInstance()->get("global.incrementalsavestates"));
+-
+-	s->addWithLabel(_("INCREMENTAL SAVESTATES"), incrementalSaveStates);
+-	s->addSaveFunc([incrementalSaveStates] { SystemConf::getInstance()->set("global.incrementalsavestates", incrementalSaveStates->getSelected()); });
+-
+ 	// SHOW SAVE STATES
+ 	auto showSaveStates = std::make_shared<OptionListComponent<std::string>>(mWindow, _("SHOW SAVESTATE MANAGER"));
+ 	showSaveStates->addRange({ { _("NO"), "auto" },{ _("ALWAYS") , "1" },{ _("IF NOT EMPTY") , "2" } }, SystemConf::getInstance()->get("global.savestates"));
+@@ -4147,7 +4169,7 @@
+ 			
+ #else
+ 			std::string shader;
+-			for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/getshaders)")); getline(ss, shader, ','); )
++			for(std::stringstream ss(Utils::Platform::GetCachedShOutput(R"(/usr/bin/getshaders)")); getline(ss, shader, ','); )
+ 				shaders_choices->add(_(Utils::String::toUpper(shader).c_str()), shader, currentShader == shader);
+ #endif
+ 			if (!shaders_choices->hasSelection())
+@@ -4183,7 +4205,7 @@
+ 
+ #else
+ 			std::string videofilter;
+-			for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/getfilters)")); getline(ss, videofilter, ','); )
++			for(std::stringstream ss(Utils::Platform::GetCachedShOutput(R"(/usr/bin/getfilters)")); getline(ss, videofilter, ','); )
+ 				videofilters_choices->add(_(Utils::String::toUpper(videofilter).c_str()), videofilter, currentVideofilter == videofilter);
+ #endif
+ 			if (!videofilters_choices->hasSelection())
+@@ -5441,7 +5463,7 @@
+ 	if (current.empty())
+ 		current = "disabled";
+ 
+-	auto s = new GuiSettings(mWindow, _("USB CONNECTION").c_str());
++	auto s = new GuiSettings(mWindow, _("USB FUNCTIONS").c_str());
+ 	auto theme = ThemeData::getMenuTheme();
+ 
+ 	auto addMode = [window, s, theme, current](const std::string& label, const std::string& description, const std::string& mode)
+@@ -5458,7 +5480,7 @@
+ 			if (Utils::String::trim(Utils::Platform::GetShOutput("/usr/bin/usbgadget")) != mode)
+ 				message = _("THE USB MODE COULD NOT BE CHANGED. UNPLUG ANY USB ACCESSORY AND TRY AGAIN.");
+ 			else if (mode == "file_transfer")
+-				message = _("FILE TRANSFER IS ON. CONNECT THE CONSOLE TO THE COMPUTER WITH A USB CABLE.");
++				message = _("FILE TRANSFER IS ON. CONNECT THE CABLE TO THE OTG PORT.");
+ 			else if (mode == "network")
+ 				message = _("USB NETWORK IS ON. THE CONSOLE ADDRESS IS ") + Utils::String::trim(Utils::Platform::GetShOutput("/usr/bin/usbgadget address"));
+ 			else
+@@ -5471,7 +5493,7 @@
+ 		}, "", mode == current, true);
+ 	};
+ 
+-	addMode(_("TRANSFER FILES"), _("Copy games between the console and a computer."), "file_transfer");
++	addMode(_("TRANSFER FILES"), _("Copy games between the console and a computer. Connect the cable to the OTG port."), "file_transfer");
+ 	addMode(_("NETWORK OVER USB"), _("Access the console from a computer as a network device."), "network");
+ 	addMode(_("OFF"), _("Only charge, or use USB accessories."), "disabled");
+ 
+@@ -5484,8 +5506,6 @@
+ 
+ 	if (VolumeControl::getInstance()->isAvailable())
+ 	{
+-		s->addGroup(_("VOLUME"));
+-
+ 		// volume
+ 		auto volume = std::make_shared<SliderComponent>(mWindow, 0.f, 100.f, 1.f, "%");
+ 		volume->setValue((float)VolumeControl::getInstance()->getVolume());
+@@ -5498,7 +5518,38 @@
+ 			SystemConf::getInstance()->set("audio.volume", std::to_string((int)round(volume->getValue())));
+ #endif
+ 		});
++	}
++
++	auto batteryWarning = std::make_shared<SwitchComponent>(mWindow);
++	bool batteryWarningEnabled = SystemConf::getInstance()->get("system.battery.warning") == "1";
++	batteryWarning->setState(batteryWarningEnabled);
++	s->addWithLabel(_("ENABLE AUDIBLE BATTERY WARNING"), batteryWarning);
++	s->addSaveFunc([batteryWarning] {
++		bool batteryWarningEnabled = batteryWarning->getState();
++		SystemConf::getInstance()->set("system.battery.warning", batteryWarningEnabled ? "1" : "0");
++	});
++
++	auto batteryWarningThreshold = std::make_shared<SliderComponent>(mWindow, 0.f, 50.f, 1.f, "%");
++	if (SystemConf::getInstance()->get("system.battery.warning_threshold").length() == 0) {
++		SystemConf::getInstance()->set("system.battery.warning_threshold", "25");
++	}
++	float batteryWarningThresholdValue = (float)atoi(SystemConf::getInstance()->get("system.battery.warning_threshold").c_str());
++	batteryWarningThreshold->setValue(batteryWarningThresholdValue);
++	s->addWithLabel(_("BATTERY WARNING THRESHOLD"), batteryWarningThreshold);
++	s->addSaveFunc([batteryWarningThreshold] {
++		SystemConf::getInstance()->set("system.battery.warning_threshold", std::to_string((int)round(batteryWarningThreshold->getValue())));
++	});
++
++	mWindow->pushGui(s);
++}
+ 
++void GuiMenu::openExtraSoundSettings()
++{
++	auto s = new GuiSettings(mWindow, _("SOUND SETTINGS").c_str());
++
++	if (VolumeControl::getInstance()->isAvailable())
++	{
++		s->addGroup(_("VOLUME"));
+ 
+ 		// Music Volume
+ 		auto musicVolume = std::make_shared<SliderComponent>(mWindow, 0.f, 100.f, 1.f, "%");
+@@ -5577,26 +5628,6 @@
+ 		}
+ 	});
+ 
+-	auto batteryWarning = std::make_shared<SwitchComponent>(mWindow);
+-	bool batteryWarningEnabled = SystemConf::getInstance()->get("system.battery.warning") == "1";
+-	batteryWarning->setState(batteryWarningEnabled);
+-	s->addWithLabel(_("ENABLE AUDIBLE BATTERY WARNING"), batteryWarning);
+-	s->addSaveFunc([batteryWarning] {
+-		bool batteryWarningEnabled = batteryWarning->getState();
+-		SystemConf::getInstance()->set("system.battery.warning", batteryWarningEnabled ? "1" : "0");
+-	});
+-
+-	auto batteryWarningThreshold = std::make_shared<SliderComponent>(mWindow, 0.f, 50.f, 1.f, "%");
+-	if (SystemConf::getInstance()->get("system.battery.warning_threshold").length() == 0) {
+-		SystemConf::getInstance()->set("system.battery.warning_threshold", "25");
+-	}
+-	float batteryWarningThresholdValue = (float)atoi(SystemConf::getInstance()->get("system.battery.warning_threshold").c_str());
+-	batteryWarningThreshold->setValue(batteryWarningThresholdValue);
+-	s->addWithLabel(_("BATTERY WARNING THRESHOLD"), batteryWarningThreshold);
+-	s->addSaveFunc([batteryWarningThreshold] {
+-		SystemConf::getInstance()->set("system.battery.warning_threshold", std::to_string((int)round(batteryWarningThreshold->getValue())));
+-	});
+-
+ 	s->addSwitch(_("ENABLE VIDEO PREVIEW AUDIO"), "VideoAudio", true);
+ 	
+ 	mWindow->pushGui(s);
+@@ -6072,7 +6103,7 @@
+ 	}
+ #endif
+ 
+-	auto s = new GuiSettings(window, (quickAccessMenu ? _("QUICK ACCESS") : _("QUIT")).c_str());
++	auto s = new GuiSettings(window, (quickAccessMenu ? _("QUICK ACCESS") : _("POWER OFF")).c_str());
+ 	s->setCloseButton("select");
+ 
+ 	
+@@ -6198,39 +6229,18 @@
+ 	if (quickAccessMenu)
+ 		s->addGroup(_("QUIT"));
+ 
+-	s->addEntry(_("RESTART EMULATIONSTATION"), false, [window] {
+-		window->pushGui(new GuiMsgBox(window, _("REALLY RESTART EMULATIONSTATION?"),
+-			_("YES"), [] { Utils::Platform::quitES(Utils::Platform::QuitMode::QUIT); },
+-			_("NO"), nullptr));
+-	}, "iconRestart");
+-
+-	s->addEntry(_("RESTART SYSTEM"), false, [window] {
++	s->addEntry(_("RESTART"), false, [window] {
+ 		window->pushGui(new GuiMsgBox(window, _("REALLY RESTART?"), 
+ 			_("YES"), [] { Utils::Platform::quitES(Utils::Platform::QuitMode::REBOOT); },
+ 			_("NO"), nullptr));
+ 	}, "iconRestart");
+ 
+-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::SUSPEND))
+-	{
+-		s->addEntry(_("SUSPEND SYSTEM"), false, [window, s] {
+-			window->pushGui(new GuiMsgBox(window, _("REALLY SUSPEND ?"),
+-				_("YES"), [s] { s->close(); ApiSystem::getInstance()->suspend(); },
+-				_("NO"), nullptr));
+-		}, "iconFastShutdown");
+-	}
+-
+-	s->addEntry(_("SHUTDOWN SYSTEM"), false, [window] {
++	s->addEntry(_("POWER OFF"), false, [window] {
+ 		window->pushGui(new GuiMsgBox(window, _("REALLY SHUTDOWN?"), 
+ 			_("YES"), [] { Utils::Platform::quitES(Utils::Platform::QuitMode::SHUTDOWN); },
+ 			_("NO"), nullptr));
+ 	}, "iconShutdown");
+ 
+-	s->addWithDescription(_("FAST SHUTDOWN SYSTEM"),_("Shutdown without saving metadata."), nullptr, [window] {
+-		window->pushGui(new GuiMsgBox(window, _("REALLY SHUTDOWN WITHOUT SAVING METADATA?"), 
+-			_("YES"), [] { Utils::Platform::quitES(Utils::Platform::QuitMode::FAST_SHUTDOWN); },
+-			_("NO"), nullptr));
+-	}, "iconFastShutdown");
+-
+ #ifdef WIN32
+ 	if (Settings::getInstance()->getBool("ShowExit"))
+ 	{
+@@ -6449,7 +6459,7 @@
+ 
+ #else
+ 			std::string shader;
+-			for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/getshaders)")); getline(ss, shader, ','); )
++			for(std::stringstream ss(Utils::Platform::GetCachedShOutput(R"(/usr/bin/getshaders)")); getline(ss, shader, ','); )
+ 				shaders_choices->add(_(Utils::String::toUpper(shader).c_str()), shader, currentShader == shader);
+ #endif
+ 			if (!shaders_choices->hasSelection())
+@@ -6487,7 +6497,7 @@
+ 
+ #else
+ 			std::string videofilter;
+-			for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/getfilters)")); getline(ss, videofilter, ','); )
++			for(std::stringstream ss(Utils::Platform::GetCachedShOutput(R"(/usr/bin/getfilters)")); getline(ss, videofilter, ','); )
+ 				videofilters_choices->add(_(Utils::String::toUpper(videofilter).c_str()), videofilter, currentVideofilter == videofilter);
+ #endif
+ 			if (!videofilters_choices->hasSelection())
+--- a/es-app/src/guis/GuiMenu.h
++++ b/es-app/src/guis/GuiMenu.h
+@@ -56,6 +56,10 @@
+         void openNetworkSettings(bool selectWifiEnable = false, bool selectAdhocEnable = false);        
+         void openQuitMenu();
+         void openUsbSettings();
++        void openExtraGamesSettings();
++        void openExtraSoundSettings();
++        void openExtraSystemSettings();
++        void prefetchSettings();
+         void closeWithParent();
+         void openSystemInformations();
+         void openServicesSettings();
+@@ -81,7 +85,6 @@
+ 
+         MenuComponent mMenu;
+         GuiMenu* mParent; // Set in the extra settings menu, which opens over the main menu
+-        std::shared_ptr<TextComponent> mVersion;
+ 
+         static std::shared_ptr<OptionListComponent<std::string>> createRatioOptionList(Window *window, std::string configname);
+         static std::shared_ptr<OptionListComponent<std::string>> createVideoResolutionModeOptionList(Window *window, std::string configname, std::string configoptname = "videomode", const std::string output = "");
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -1,3 +1,4 @@
++#include <fstream>
+ #include "views/ViewController.h"
+ 
+ #include "animations/Animation.h"
+@@ -474,6 +475,25 @@
+ 	return false;
+ }
+ 
++// The PS1 emulator accepts a BIOS under any name: use its tests, the size and the first bytes
++static bool hasPlayStationBios()
++{
++	for (const auto& path : Utils::FileSystem::getDirContent("/storage/roms/bios"))
++	{
++		auto size = Utils::FileSystem::getFileSize(path);
++		if (size != 512 * 1024 && size != 4 * 1024 * 1024)
++			continue;
++
++		std::string start(0x140, '\0');
++		std::ifstream file(path, std::ios::binary);
++		if (file.read(&start[0], start.size()) &&
++			(start.compare(1, 4, std::string("\x00\x08\x3c\x3f", 4)) == 0 || start.compare(0x12c, 13, "PS compatible") == 0))
++			return true;
++	}
++
++	return false;
++}
++
+ bool ViewController::checkLaunchOptions(FileData* game, LaunchGameOptions options, Vector3f center)
+ {
+ #ifdef _RPI_
+@@ -491,6 +511,15 @@
+ 		return false;
+ 	}
+ 
++	if (game->getSourceFileData()->getSystem()->hasPlatformId(PlatformIds::PLAYSTATION) && !hasPlayStationBios())
++	{
++		// The emulator has a built-in replacement, so the game is started all the same
++		mWindow->pushGui(new GuiMsgBox(mWindow, _("Add the PS1 BIOS for better performance."),
++			_("OK"), [this, game, options, center] { launch(game, options, center, false); }));
++
++		return false;
++	}
++
+ 	if (Settings::getInstance()->getBool("CheckBiosesAtLaunch") && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::ScriptId::BIOSINFORMATION))
+ 	{
+ 		auto bios = ApiSystem::getInstance()->getBiosInformations(game->getSourceFileData()->getSystem()->getName());
+--- a/es-core/src/GuiComponent.cpp
++++ b/es-core/src/GuiComponent.cpp
+@@ -974,67 +974,10 @@
+ 		child->topWindow(isTop);
+ }
+ 
+-void GuiComponent::animateTo(Vector2f from, Vector2f to, unsigned int  flags, int delay)
++void GuiComponent::animateTo(Vector2f /*from*/, Vector2f to, unsigned int /*flags*/, int /*delay*/)
+ {
+-	setScaleOrigin(Vector2f::Zero());
+-
+-	if ((flags & AnimateFlags::POSITION)==0)
+-		from = to;
+-
+-	float scale = mScale;
+-	float opacity = mOpacity;
+-
+-	float x1 = from.x();
+-	float x2 = to.x();
+-	float y1 = from.y();
+-	float y2 = to.y();
+-
+-	if (Settings::PowerSaverMode() == "instant" || Settings::TransitionStyle() == "instant")
+-		setPosition(x2, y2);
+-	else
+-	{
+-		setPosition(x1, y1);
+-
+-		if ((flags & AnimateFlags::OPACITY) == AnimateFlags::OPACITY)
+-			setOpacity(0);
+-
+-		if ((flags & AnimateFlags::SCALE) == AnimateFlags::SCALE)
+-			setScale(0.0f);
+-
+-		auto fadeFunc = [this, x1, x2, y1, y2, flags, scale, opacity](float t) {
+-
+-			t -= 1; // cubic ease out
+-			float pct = Math::lerp(0, 1, t*t*t + 1);
+-			
+-			if ((flags & AnimateFlags::OPACITY) == AnimateFlags::OPACITY)
+-				setOpacity(pct * opacity);
+-
+-			if ((flags & AnimateFlags::SCALE) == AnimateFlags::SCALE)
+-				setScale(pct * scale);
+-
+-			float x = (x1 + mSize.x() / 2 - (mSize.x() / 2 * mScale)) * (1 - pct) + (x2 + mSize.x() / 2 - (mSize.x() / 2 * mScale)) * pct;
+-			float y = (y1 + mSize.y() / 2 - (mSize.y() / 2 * mScale)) * (1 - pct) + (y2 + mSize.y() / 2 - (mSize.y() / 2 * mScale)) * pct;
+-
+-			if (mScale != 0.0f)
+-				setPosition(x, y);
+-		};
+-
+-		setAnimation(new LambdaAnimation(fadeFunc, delay), 5, [this, fadeFunc, x2, y2, flags, scale, opacity]
+-		{			
+-			if ((flags & AnimateFlags::SCALE) == AnimateFlags::SCALE)
+-				setScale(scale);
+-
+-			if ((flags & AnimateFlags::OPACITY) == AnimateFlags::OPACITY)
+-				setOpacity(opacity);
+-
+-			float x = x2 + mSize.x() / 2 - (mSize.x() / 2 * mScale);
+-			float y = y2 + mSize.y() / 2 - (mSize.y() / 2 * mScale);
+-			
+-			setPosition(x, y);
+-
+-			mTransformDirty = true;
+-		});
+-	}
++	// The windows open at once, without growing or sliding in
++	setPosition(to.x(), to.y());
+ }
+ 
+ bool GuiComponent::isChild(GuiComponent* cmp)
+--- a/es-core/src/Settings.cpp
++++ b/es-core/src/Settings.cpp
+@@ -25,7 +25,7 @@
+ IMPLEMENT_STATIC_BOOL_SETTING(DrawFramerate, false)
+ IMPLEMENT_STATIC_BOOL_SETTING(UseFileCache, true)
+ IMPLEMENT_STATIC_BOOL_SETTING(VolumePopup, true)
+-IMPLEMENT_STATIC_BOOL_SETTING(BackgroundMusic, true)
++IMPLEMENT_STATIC_BOOL_SETTING(BackgroundMusic, false)
+ IMPLEMENT_STATIC_BOOL_SETTING(VSync, true)
+ IMPLEMENT_STATIC_BOOL_SETTING(PreloadMedias, false)
+ IMPLEMENT_STATIC_BOOL_SETTING(IgnoreLeadingArticles, true)
+--- a/es-core/src/utils/Platform.cpp
++++ b/es-core/src/utils/Platform.cpp
+@@ -25,7 +25,11 @@
+ #include "Scripting.h"
+ #include "Paths.h"
+ #include <fstream>
++#include <future>
++#include <map>
++#include <mutex>
+ #include <string>
++#include <thread>
+ #include "renderers/Renderer.h"
+ 
+ // #define DEVTEST
+@@ -876,6 +880,69 @@
+ 			return result;
+ 		}
+ 
++		static std::mutex sOutputLock;
++		static std::map<std::string, std::shared_future<std::string>> sOutputs;
++
++		std::string GetCachedOutput(const std::string& command)
++		{
++			std::promise<std::string> output;
++
++			{
++				std::unique_lock<std::mutex> lock(sOutputLock);
++
++				auto it = sOutputs.find(command);
++				if (it != sOutputs.cend())
++				{
++					// Known, or running in the background: in that case wait only for it
++					auto known = it->second;
++					lock.unlock();
++					return known.get();
++				}
++
++				sOutputs[command] = output.get_future().share();
++			}
++
++			std::string result;
++			bool success = false;
++
++			FILE* pipe = popen(command.c_str(), "r");
++			if (pipe != nullptr)
++			{
++				char buffer[256];
++				while (fgets(buffer, sizeof(buffer), pipe) != nullptr)
++					result += buffer;
++
++				success = pclose(pipe) == 0;
++			}
++
++			output.set_value(result);
++
++			if (!success)
++			{
++				// Try again the next time
++				std::unique_lock<std::mutex> lock(sOutputLock);
++				sOutputs.erase(command);
++			}
++
++			return result;
++		}
++
++		std::string GetCachedShOutput(const std::string& command)
++		{
++			return Utils::String::replace(GetCachedOutput(command), "\n", "");
++		}
++
++		void PrefetchOutput(const std::vector<std::string>& commands)
++		{
++			std::thread([commands] { for (const auto& command : commands) GetCachedOutput(command); }).detach();
++		}
++
++		void ForgetOutput(const std::string& command)
++		{
++			std::unique_lock<std::mutex> lock(sOutputLock);
++			sOutputs.erase(command);
++		}
++
+ 		unsigned long long getTotalSystemMemory() 
+ 		{
+ #ifdef WIN32
+--- a/es-core/src/utils/Platform.h
++++ b/es-core/src/utils/Platform.h
+@@ -81,6 +81,12 @@
+ 		int runSystemCommand(const std::string& cmd_utf8, const std::string& name, Window* window); // run a utf-8 encoded in the shell (requires wstring conversion on Windows)
+ 		std::string GetEnv(const std::string& var);
+ 		std::string GetShOutput(const std::string& mStr);
++
++		// For commands whose output does not change while the frontend runs
++		std::string GetCachedOutput(const std::string& command); // With its line breaks
++		std::string GetCachedShOutput(const std::string& command); // Without them, as GetShOutput
++		void PrefetchOutput(const std::vector<std::string>& commands); // In the background
++		void ForgetOutput(const std::string& command); // After a change to what it reports
+ 	}
+ }
+ 

@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SkullOS theme for EmulationStation, made for 640x480 screens: white text on black.
+Font: rainyhearts by camellina. It is drawn on a 16 pixel grid, so it is only
+sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
+-->
+<theme defaultView="basic" defaultTransition="instant">
+   <formatVersion>7</formatVersion>
+
+   <variables>
+      <black>000000</black>
+      <white>FFFFFF</white>
+      <font>./fonts/rainyhearts.ttf</font>
+      <fontSize>0.0667</fontSize>
+      <title>GAMES</title>
+      <title lang="pt">JOGOS</title>
+      <favorites>favorites</favorites>
+      <favorites lang="pt">favoritos</favorites>
+   </variables>
+
+   <!-- Clock -->
+   <view name="screen">
+      <text name="clock">
+         <pos>0.62 0.0055</pos>
+         <size>0.2 0.1</size>
+         <alignment>right</alignment>
+         <verticalAlignment>center</verticalAlignment>
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+      </text>
+      <controllerActivity name="controllerActivity">
+         <visible>false</visible>
+      </controllerActivity>
+      <batteryIndicator name="batteryIndicator">
+         <visible>false</visible>
+      </batteryIndicator>
+   </view>
+
+   <!-- Shared by the home screen and the game list -->
+   <view name="system,basic,detailed,video">
+      <batteryText name="battery" extra="true">
+         <pos>0.85 0.0138</pos>
+         <size>0.12 0.1</size>
+         <alignment>right</alignment>
+         <verticalAlignment>center</verticalAlignment>
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+         <zIndex>5</zIndex>
+      </batteryText>
+      <helpsystem name="help">
+         <pos>0.005 0.917</pos>
+         <textColor>${white}</textColor>
+         <iconColor>FFFFFF</iconColor>
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <iconUpDown>./help/dpad.png</iconUpDown>
+         <iconLeftRight>./help/dpad.png</iconLeftRight>
+         <iconUpDownLeftRight>./help/dpad.png</iconUpDownLeftRight>
+         <iconA>./help/a.png</iconA>
+         <iconB>./help/b.png</iconB>
+         <iconX>./help/x.png</iconX>
+         <iconY>./help/y.png</iconY>
+         <iconStart>./help/start.png</iconStart>
+      </helpsystem>
+   </view>
+
+   <!-- Home: one console at a time, plus favorites -->
+   <view name="system">
+      <image name="staticBackground">
+         <visible>false</visible>
+      </image>
+      <text name="title" extra="true">
+         <pos>0.03 0.0055</pos>
+         <size>0.5 0.1</size>
+         <verticalAlignment>center</verticalAlignment>
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+         <text>${title}</text>
+         <zIndex>5</zIndex>
+      </text>
+      <text name="systemInfo">
+         <visible>false</visible>
+      </text>
+      <carousel name="systemcarousel">
+         <type>horizontal</type>
+         <pos>0.125 0.135</pos>
+         <size>0.75 0.72</size>
+         <color>00000000</color>
+         <!-- 480x160 at 640x480, the size of the images in logos -->
+         <logoSize>0.75 0.33334</logoSize>
+         <logoScale>1</logoScale>
+         <maxLogoCount>1</maxLogoCount>
+         <minLogoOpacity>0</minLogoOpacity>
+         <defaultTransition>instant</defaultTransition>
+         <zIndex>4</zIndex>
+      </carousel>
+      <image name="logo">
+         <path>./logos/${system.theme}.png</path>
+      </image>
+      <image name="logo" if="${system.theme} == 'auto-favorites'">
+         <path>./logos/${favorites}.png</path>
+      </image>
+      <text name="logoText">
+         <fontPath>${font}</fontPath>
+         <fontSize>0.13334</fontSize>
+         <color>${white}</color>
+      </text>
+      <text name="left" extra="true">
+         <pos>0.02 0.395</pos>
+         <size>0.08 0.2</size>
+         <alignment>center</alignment>
+         <verticalAlignment>center</verticalAlignment>
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+         <text>&lt;</text>
+         <zIndex>5</zIndex>
+      </text>
+      <text name="right" extra="true">
+         <pos>0.9 0.395</pos>
+         <size>0.08 0.2</size>
+         <alignment>center</alignment>
+         <verticalAlignment>center</verticalAlignment>
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+         <text>&gt;</text>
+         <zIndex>5</zIndex>
+      </text>
+   </view>
+
+   <!-- Game list: names only -->
+   <view name="basic,detailed,video">
+      <image name="background">
+         <visible>false</visible>
+      </image>
+      <text name="logoText">
+         <pos>0.03 0.0055</pos>
+         <size>0.56 0.1</size>
+         <alignment>left</alignment>
+         <verticalAlignment>center</verticalAlignment>
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+      </text>
+      <textlist name="gamelist">
+         <pos>0.05 0.15</pos>
+         <size>0.9 0.69</size>
+         <alignment>center</alignment>
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <lines>7</lines>
+         <forceUppercase>true</forceUppercase>
+         <primaryColor>${white}</primaryColor>
+         <secondaryColor>${white}</secondaryColor>
+         <selectedColor>${black}</selectedColor>
+         <selectorColor>${white}</selectorColor>
+         <horizontalMargin>0.02</horizontalMargin>
+      </textlist>
+   </view>
+
+   <!-- Settings, opened with Start -->
+   <view name="menu">
+      <menuBackground name="menubg">
+         <path>./art/frame.png</path>
+         <cornerSize>16 16</cornerSize>
+         <color>FFFFFF</color>
+         <centerColor>${black}</centerColor>
+         <scrollbarColor>${white}</scrollbarColor>
+      </menuBackground>
+      <menuText name="menutitle">
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+      </menuText>
+      <menuText name="menutext">
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+         <separatorColor>00000000</separatorColor>
+         <selectedColor>${black}</selectedColor>
+         <selectorColor>${white}</selectorColor>
+      </menuText>
+      <menuTextSmall name="menutextsmall">
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+      </menuTextSmall>
+      <menuGroup name="menugroup">
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+         <backgroundColor>00000000</backgroundColor>
+         <separatorColor>FFFFFF</separatorColor>
+      </menuGroup>
+      <menuTextEdit name="menutextedit">
+         <inactive>./art/frame.png</inactive>
+         <active>./art/frame.png</active>
+      </menuTextEdit>
+      <menuButton name="menubutton">
+         <path>./art/frame.png</path>
+         <filledPath>./art/filled.png</filledPath>
+         <cornerSize>8 8</cornerSize>
+      </menuButton>
+      <menuSwitch name="menuswitch">
+         <pathOn>./art/on.png</pathOn>
+         <pathOff>./art/off.png</pathOff>
+      </menuSwitch>
+      <menuSlider name="menuslider">
+         <path>./art/knob.png</path>
+      </menuSlider>
+      <menuText name="menufooter">
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${white}</color>
+      </menuText>
+   </view>
+</theme>

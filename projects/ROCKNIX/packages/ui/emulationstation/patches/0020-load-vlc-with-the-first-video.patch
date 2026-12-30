@@ -1,0 +1,51 @@
+Load VLC when the first video plays instead of at startup.
+
+VLC opens all of its plugins when it loads, and the menu waited for that
+although most sessions never play a video.
+
+diff --git a/es-app/src/main.cpp b/es-app/src/main.cpp
+index 5d87219..a1f3e90 100644
+--- a/es-app/src/main.cpp
++++ b/es-app/src/main.cpp
+@@ -553,7 +553,6 @@ int main(int argc, char* argv[])
+ 
+ 	// Threaded initializations
+ 	auto threadPool = new Utils::ThreadPool("main()", -3);
+-	auto vlcInit = threadPool->queueWorkItem([] { VideoVlcComponent::init(); });
+ 	threadPool->queueWorkItem([] { ApiSystem::getInstance()->getIpAddress(); });
+ 	threadPool->queueWorkItem([] { MetaDataList::initMetadata(); });
+ 	threadPool->queueWorkItem([] { MameNames::init(); });
+@@ -592,7 +591,7 @@ int main(int argc, char* argv[])
+ 	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::PDFEXTRACTION))
+ 		TextureData::PdfHandler = ApiSystem::getInstance();
+ 	
+-	threadPool->waitAllExcept(vlcInit); // Wait for what's necessary for loadSystemConfigFile
++	threadPool->wait(); // Wait for what's necessary for loadSystemConfigFile
+ 
+ 	const char* errorMsg = NULL;
+ 	if (!loadSystemConfigFile(splashScreen && splashScreenProgress ? &window : nullptr, &errorMsg))
+diff --git a/es-core/src/components/VideoVlcComponent.cpp b/es-core/src/components/VideoVlcComponent.cpp
+index af3051e..be155ba 100644
+--- a/es-core/src/components/VideoVlcComponent.cpp
++++ b/es-core/src/components/VideoVlcComponent.cpp
+@@ -822,7 +822,7 @@ void VideoVlcComponent::startVideo()
+ 	if (!Settings::ShowVideoPreviews())
+ 		return;
+ 
+-	if (mIsPlaying || !mVLC)
++	if (mIsPlaying)
+ 		return;
+ 
+ 	if (mVideoPath.empty())
+@@ -831,6 +831,11 @@ void VideoVlcComponent::startVideo()
+ 		return;
+ 	}
+ 
++	// VLC takes a while to load, so do it for the first video instead of at startup
++	init();
++	if (!mVLC)
++		return;
++
+ 	StopWatch stopWatch("[VideoVlcComponent] startVideo", LogDebug);
+ 
+ #ifdef WIN32

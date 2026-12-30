@@ -1,0 +1,61 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Colour of the two-colour power LED. One GPIO line selects red or green;
+# there is no off state. Alternating both faster than the eye can follow
+# gives a yellow or orange mix.
+
+# Minimal OS variable loading for performance
+. /etc/profile.d/001-functions
+
+LED="${LED_PATH:-/sys/class/leds}/power"
+DEFAULT="red"
+
+[ -d "${LED}" ] || exit 0
+
+show() {
+  # Leaving the timer trigger stops a running mix
+  echo none >"${LED}/trigger"
+  case ${1} in
+    green)
+      echo 0 >"${LED}/brightness"
+    ;;
+    yellow)
+      echo timer >"${LED}/trigger"
+      echo 3 >"${LED}/delay_on"
+      echo 3 >"${LED}/delay_off"
+    ;;
+    *)
+      echo 1 >"${LED}/brightness"
+    ;;
+  esac
+}
+
+COLOR="$(get_setting led.color)"
+
+case ${1} in
+  red|green|yellow)
+    show "${1}"
+    [ "${1}" = "${COLOR}" ] || set_setting led.color "${1}"
+  ;;
+  default)
+    show "${DEFAULT}"
+    set_setting led.color "${DEFAULT}"
+  ;;
+  poweroff)
+    # Used by led_flash for the dark half of a blink: show the other colour
+    if [ "${COLOR:-${DEFAULT}}" = "green" ]; then
+      show red
+    else
+      show green
+    fi
+  ;;
+  "")
+    # Start of the powerstate service and resume from sleep
+    show "${COLOR:-${DEFAULT}}"
+    [ -n "${COLOR}" ] || set_setting led.color "${DEFAULT}"
+  ;;
+  list)
+    printf '%s\n' red green yellow
+  ;;
+esac

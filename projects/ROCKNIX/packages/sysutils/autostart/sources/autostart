@@ -7,7 +7,7 @@
 BOOTLOG="/var/log/boot.log"
 
 log() {
-  echo "$(date): Autostart: $*" >>${BOOTLOG} 2>&1
+  printf '%(%a %b %e %T %Z %Y)T: Autostart: %s\n' -1 "$*" >>${BOOTLOG} 2>&1
 }
 
 performance 2>/dev/null
@@ -42,15 +42,50 @@ then
   done
 fi
 
-### Start the automount service
+### The network no longer delays this point, so wait for the input,
+### sound and display devices that are still being set up.
+udevadm settle --timeout=3
+
+### Start the automount service. The user interface waits for it below.
 tocon "Starting storage services..."
-systemctl start rocknix-automount
+systemctl start rocknix-automount &
+
+### The update script can change files on the games partition.
+[ -e "/storage/.boot.hint" ] && wait
+
+COMMON="/usr/lib/autostart/common"
+
+### Nothing in the common scripts depends on these: run them alongside.
+PARALLEL_SCRIPTS="007-rootpw 050-audio 055-hdmi-check"
+
+### The user interface does not need these: run them after starting it.
+LATE_SCRIPTS="081-usbgadget 099-networkservices"
+
+run_common() {
+  if [ -f "${COMMON}/${1}" ]
+  then
+    log "Run ${COMMON}/${1}"
+    "${COMMON}/${1}" 2>&1 >>${BOOTLOG}
+  fi
+}
 
 ### Run common start scripts
-for script in /usr/lib/autostart/common/*
+for script in "${COMMON}"/*
 do
-  log "Run ${script}"
-  ${script} 2>&1 >>${BOOTLOG}
+  script="${script##*/}"
+  case " ${PARALLEL_SCRIPTS} ${LATE_SCRIPTS} " in
+    *" ${script} "*) continue ;;
+  esac
+  run_common "${script}"
+
+  ### The configuration files are ready after the setup script
+  if [ "${script}" = "001-setup" ]
+  then
+    for parallel in ${PARALLEL_SCRIPTS}
+    do
+      run_common "${parallel}" &
+    done
+  fi
 done
 wait
 
@@ -89,6 +124,11 @@ rm /run/rocknix/start.games 2>&1 >>${BOOTLOG}
 touch /run/rocknix/start.games 2>&1 >>${BOOTLOG}
 log "Starting ${UI_SERVICE}..."
 systemctl start ${UI_SERVICE} 2>&1 >>${BOOTLOG} &
+
+for script in ${LATE_SCRIPTS}
+do
+  run_common "${script}"
+done
 
 DEVICE_CPU_GOVERNOR=$(get_setting system.cpugovernor)
 ${DEVICE_CPU_GOVERNOR} 2>&1 >>${BOOTLOG}

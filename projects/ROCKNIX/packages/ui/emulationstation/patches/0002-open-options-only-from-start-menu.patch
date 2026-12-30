@@ -1,0 +1,198 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -167,6 +167,20 @@
+ 					return;
+ 				GuiRetroAchievements::show(mWindow); }, "iconRetroachievements");
+ 	
++	if (isFullUI && ViewController::get()->getState().viewing == ViewController::GAME_LIST)
++	{
++		auto listAction = [this](const std::string& action)
++		{
++			auto view = ViewController::get()->getGameListView(ViewController::get()->getState().getSystem());
++			delete this;
++			view->onAction(action);
++		};
++
++		addEntry(_("GAME OPTIONS").c_str(), true, [listAction] { listAction("gameoptions"); }, "iconGames");
++		addEntry(_("GAMELIST OPTIONS").c_str(), true, [listAction] { listAction("options"); }, "iconUI");
++		addEntry(_("SEARCH").c_str(), true, [listAction] { listAction("search"); }, "iconScraper");
++	}
++
+ 	if (isFullUI)
+ 	{
+ #if defined(BATOCERA) || defined(ROCKNIX)
+--- a/es-app/src/views/SystemView.cpp
++++ b/es-app/src/views/SystemView.cpp
+@@ -384,12 +384,6 @@
+ 
+ bool SystemView::input(InputConfig* config, Input input)
+ {
+-	if (mYButton.isShortPressed(config, input))
+-	{
+-		showQuickSearch();
+-		return true;
+-	}
+-
+ 	// Move selection fast using group (manufacturers)
+ 	if (mCarousel.isCarousel() || mCarousel.isTextList())
+ 	{
+@@ -498,25 +492,6 @@
+ 			ViewController::get()->goToGameList(getSelected());
+ 			return true;
+ 		}
+-
+-		if (config->isMappedTo(BUTTON_BACK, input))
+-		{
+-			if (showNavigationBar())
+-				return true;
+-		}
+-
+-		if (config->isMappedTo("x", input))
+-		{
+-			mCarousel.setCursor(SystemData::getRandomSystem());
+-			return true;
+-		}
+-
+-		if (config->isMappedTo("select", input))
+-		{
+-			GuiMenu::openQuitMenu_static(mWindow, true);
+-			return true;
+-		}
+-
+ 	}
+ 
+ 	return GuiComponent::input(config, input);
+@@ -623,15 +598,6 @@
+ 			extra->update(deltaTime);
+ 
+ 	GuiComponent::update(deltaTime);
+-
+-	if (mYButton.isLongPressed(deltaTime))
+-	{
+-		bool netPlay = SystemData::isNetplayActivated() && SystemConf::getInstance()->getBool("global.netplay");
+-		if (netPlay)
+-			mCarousel.setCursor(SystemData::getRandomSystem());
+-		else
+-			showQuickSearch();
+-	}
+ }
+ 
+ void SystemView::updateExtraTextBinding()
+@@ -909,15 +875,6 @@
+ 		prompts.push_back(HelpPrompt("x", _("NETPLAY"), [&] { showNetplay(); }));
+ 		prompts.push_back(HelpPrompt("y", _("SEARCH") + std::string("/") + _("RANDOM"), [&] { showQuickSearch(); })); // QUICK 
+ 	}
+-	else
+-	{
+-		prompts.push_back(HelpPrompt("x", _("RANDOM")));
+-		if (SystemData::getSystem("all") != nullptr)
+-			prompts.push_back(HelpPrompt("y", _("SEARCH"), [&] { showQuickSearch(); })); // QUICK 
+-	}
+-
+-	if (SystemData::IsManufacturerSupported)
+-		prompts.push_back(HelpPrompt("b", _("NAVIGATION BAR"), [&] { showNavigationBar(); }));
+ 
+ #ifdef _ENABLE_FILEMANAGER_
+ 	if (UIModeController::getInstance()->isUIModeFull()) {
+--- a/es-app/src/views/gamelist/ISimpleGameListView.cpp
++++ b/es-app/src/views/gamelist/ISimpleGameListView.cpp
+@@ -186,31 +186,6 @@
+ 
+ 		return;
+ 	}
+-
+-	if (mSelectButton.isLongPressed(deltaTime))
+-	{
+-		toggleFavoritesFilter();
+-		return;
+-	}
+-
+-	if (mYButton.isLongPressed(deltaTime))
+-	{
+-		moveToRandomGame();
+-		return;
+-	}
+-	
+-	if (mXButton.isLongPressed(deltaTime))
+-	{
+-		if (UIModeController::getInstance()->isUIModeKid() && cursorHasSaveStatesEnabled())
+-		{
+-			if (Settings::getInstance()->getBool("GameOptionsAtNorth"))
+-				showSelectedGameOptions();
+-			else
+-				showSelectedGameSaveSnapshots();
+-		}
+-		else if (!UIModeController::getInstance()->isUIModeKid() && (mRoot->getSystem()->isGameSystem() || mRoot->getSystem()->isGroupSystem()))
+-			CollectionSystemManager::get()->toggleGameInCollection(getCursor(), "Favorites");
+-	}
+ }
+ 
+ void ISimpleGameListView::goBack()
+@@ -261,23 +236,9 @@
+ 
+ 	if (mYButton.isShortPressed(config, input))
+ 	{
+-		showQuickSearch();
+-		return true;
+-	}
+-
+-	if (mXButton.isShortPressed(config, input))
+-	{
+-		if (Settings::getInstance()->getBool("GameOptionsAtNorth"))
+-			showSelectedGameOptions();
+-		else
+-			showSelectedGameSaveSnapshots();
+-
+-		return true;
+-	}	
++		if (!UIModeController::getInstance()->isUIModeKid() && getCursor() != nullptr)
++			CollectionSystemManager::get()->toggleGameInCollection(getCursor(), "Favorites");
+ 
+-	if (!UIModeController::getInstance()->isUIModeKid() && mSelectButton.isShortPressed(config, input))
+-	{
+-		showGamelistOptions();
+ 		return true;
+ 	}
+ 
+@@ -688,39 +649,11 @@
+ 		prompts.push_back(HelpPrompt("up/down", _("CHOOSE")));
+ 	}
+ 
+-	bool invertNorthButton = Settings::getInstance()->getBool("GameOptionsAtNorth");
+-
++	prompts.push_back(HelpPrompt(BUTTON_OK, _("OPEN"), [&] { launchSelectedGame(); }));
+ 	prompts.push_back(HelpPrompt(BUTTON_BACK, _("BACK"), [&] { goBack(); }));
+ 
+-	if (invertNorthButton)
+-		prompts.push_back(HelpPrompt(BUTTON_OK, _("SAVE STATES (HOLD)"), [&] { showSelectedGameSaveSnapshots(); }));
+-	else 
+-		prompts.push_back(HelpPrompt(BUTTON_OK, _("GAME OPTIONS (HOLD)"), [&] { showSelectedGameOptions(); }));
+-
+ 	if (!UIModeController::getInstance()->isUIModeKid())
+-		prompts.push_back(HelpPrompt("select", _("OPTIONS"), [&] { showGamelistOptions(); }));
+-
+-	if (cursorHasSaveStatesEnabled())
+-	{
+-		if (invertNorthButton)
+-		{
+-			if (UIModeController::getInstance()->isUIModeKid())
+-				prompts.push_back(HelpPrompt("x", _("GAME OPTIONS"), [&] { showSelectedGameOptions(); }));
+-			else
+-				prompts.push_back(HelpPrompt("x", _("GAME OPTIONS") + std::string("/") + _("FAVORITE"), [&] { showSelectedGameOptions(); }));
+-		}
+-		else
+-		{
+-			if (UIModeController::getInstance()->isUIModeKid())
+-				prompts.push_back(HelpPrompt("x", _("SAVE STATES"), [&] { showSelectedGameSaveSnapshots(); }));
+-			else
+-				prompts.push_back(HelpPrompt("x", _("SAVE STATES") + std::string("/") + _("FAVORITE"), [&] { showSelectedGameSaveSnapshots(); }));
+-		}
+-	}
+-	else if (!UIModeController::getInstance()->isUIModeKid())
+-		prompts.push_back(HelpPrompt("x", _("FAVORITE")));
+-
+-	prompts.push_back(HelpPrompt("y", _("SEARCH") + std::string("/") + _("RANDOM"), [&] { showQuickSearch(); }));
++		prompts.push_back(HelpPrompt("y", _("FAVORITE")));
+ 
+ 	return prompts;
+ }

@@ -2,11 +2,15 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
 
-### Apply device quirks
-if [ -e "/sys/firmware/devicetree/base/model" ]
+### Apply device quirks. The model never changes, so scripts reuse the inherited value.
+if [ -z "${QUIRK_DEVICE}" ]
 then
-  export QUIRK_DEVICE="$(strings /sys/firmware/devicetree/base/model)"
-else
-  export QUIRK_DEVICE="$(strings /sys/class/dmi/id/sys_vendor) $(strings /sys/class/dmi/id/product_name)"
+  if [ -e "/sys/firmware/devicetree/base/model" ]
+  then
+    QUIRK_DEVICE="$(strings /sys/firmware/devicetree/base/model)"
+  else
+    QUIRK_DEVICE="$(strings /sys/class/dmi/id/sys_vendor) $(strings /sys/class/dmi/id/product_name)"
+  fi
+  QUIRK_DEVICE="$(echo ${QUIRK_DEVICE} | sed -e "s#[/]#-#g")"
 fi
-export QUIRK_DEVICE="$(echo ${QUIRK_DEVICE} | sed -e "s#[/]#-#g")"
+export QUIRK_DEVICE

@@ -1,0 +1,43 @@
+--- a/es-app/src/SystemData.cpp
++++ b/es-app/src/SystemData.cpp
+@@ -1345,6 +1345,10 @@
+ {
+ 	if (mIsCollectionSystem)
+ 	{
++		// Hide empty favorites, unless there is nothing else to show
++		if (mMetadata.name == "favorites" && getGameCountInfo()->totalGames == 0)
++			return !std::any_of(sSystemVector.cbegin(), sSystemVector.cend(), [](SystemData* sys) { return !sys->isCollection() && sys->isVisible(); });
++
+ 		if (mMetadata.name != "favorites" && !UIModeController::getInstance()->isUIModeFull() && getGameCountInfo()->totalGames == 0)
+ 			return false;
+ 
+--- a/es-app/src/views/SystemView.cpp
++++ b/es-app/src/views/SystemView.cpp
+@@ -253,6 +253,15 @@
+ 
+ void SystemView::goToSystem(SystemData* system, bool animate)
+ {
++	// The favorites entry appears with the first favorite and leaves with the last one
++	auto favorites = SystemData::getSystem("favorites");
++	if (favorites != nullptr && favorites->getTheme() != nullptr)
++	{
++		bool shown = std::any_of(mEntries.cbegin(), mEntries.cend(), [favorites](const SystemViewData& entry) { return entry.object == favorites; });
++		if (shown != favorites->isVisible())
++			populate();
++	}
++
+ 	mLastCursor = -1;
+ 	mCarousel.setCursor(system);
+ 
+--- a/es-app/src/views/ViewController.cpp
++++ b/es-app/src/views/ViewController.cpp
+@@ -161,6 +161,9 @@
+ 
+ void ViewController::goToSystemView(SystemData* system, bool forceImmediate)
+ {
++	if (system->getName() == "favorites" && !system->isVisible())
++		system = SystemData::getFirstVisibleSystem();
++
+ 	SystemData* dest = system;
+ 
+ 	int systemId = getSystemId(dest);

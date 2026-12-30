@@ -1,0 +1,19 @@
+<theme>
+   <formatVersion>7</formatVersion>
+
+   <!-- Loading screen: white text on black -->
+   <view name="splash">
+      <splash name="splash">
+         <backgroundColor>000000FF</backgroundColor>
+      </splash>
+      <text name="label">
+         <fontPath>./fonts/rainyhearts.ttf</fontPath>
+         <fontSize>0.1334</fontSize>
+         <color>FFFFFFFF</color>
+         <alignment>center</alignment>
+         <verticalAlignment>center</verticalAlignment>
+         <pos>0 0.4</pos>
+         <size>1 0.2</size>
+      </text>
+   </view>
+</theme>

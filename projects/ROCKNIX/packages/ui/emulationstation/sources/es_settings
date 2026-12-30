@@ -9,9 +9,13 @@
 export SDL_AUDIODRIVER=pulseaudio
 
 TZ=$(get_setting system.timezone)
-echo -n "TIMEZONE=${TZ}" > /storage/.cache/timezone
-echo -n "${TZ}" >/storage/.cache/system_timezone
-systemctl restart tz-data.service
+if [ "$(cat /storage/.cache/timezone 2>/dev/null)" != "TIMEZONE=${TZ}" ] || \
+   [ "$(cat /storage/.cache/system_timezone 2>/dev/null)" != "${TZ}" ]
+then
+  echo -n "TIMEZONE=${TZ}" > /storage/.cache/timezone
+  echo -n "${TZ}" >/storage/.cache/system_timezone
+  systemctl restart tz-data.service
+fi
 
 MYLOCALE=$(get_setting system.language)
 if [[ -n "${MYLOCALE}" ]]
@@ -37,16 +41,10 @@ then
   export LOCPATH="${MYLOCPATH}/locale"
   export LANG=${MYLANG}
   export LANGUAGE=${MYLANG}
-  systemctl import-environment LANG
-  systemctl import-environment LOCPATH
-  systemctl import-environment I18NPATH
-  systemctl import-environment LANGUAGE
+  systemctl import-environment LANG LOCPATH I18NPATH LANGUAGE
 fi
 
-### Import quirk variables.
-for VARIABLE in $(cat /etc/profile.d/999-export | grep _ | sed 's/export//g; s/^\W//g; s/\\//g')
-do
-  systemctl import-environment ${VARIABLE}
-done
+### Import quirk variables, in one call because each one takes a while on slow devices.
+systemctl import-environment $(cat /etc/profile.d/999-export | grep _ | sed 's/export//g; s/^\W//g; s/\\//g')
 
 set_kill set "emulationstation"

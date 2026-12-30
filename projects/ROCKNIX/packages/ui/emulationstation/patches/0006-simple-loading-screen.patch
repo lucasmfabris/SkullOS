@@ -1,0 +1,72 @@
+--- a/es-app/src/main.cpp
++++ b/es-app/src/main.cpp
+@@ -578,7 +578,7 @@
+ 	bool splashScreenProgress = Settings::getInstance()->getBool("SplashScreenProgress");
+ 
+ 	if (splashScreen)
+-		window.renderSplashScreen(splashScreenProgress ? _("Loading system config...") : _("Loading..."));
++		window.renderSplashScreen(_("Loading..."));
+ 
+ 	Scripting::fireEvent("start");
+ 
+@@ -644,7 +644,7 @@
+ 	if (errorMsg == NULL)
+ 	{
+ 		if (splashScreen)
+-			window.renderSplashScreen(_("Loading theme"));
++			window.renderSplashScreen(_("Loading..."));
+ 
+ 		ViewController::get()->goToStart(true);
+ 	}
+--- a/es-core/src/Splash.cpp
++++ b/es-core/src/Splash.cpp
+@@ -120,7 +120,7 @@
+ 	if (backGroundImageTheme)
+ 		mBackground.applyTheme(theme, "splash", "background", ThemeFlags::ALL ^ (ThemeFlags::PATH));
+ 
+-	if (ResourceManager::getInstance()->fileExists(imagePath))
++	if (!imagePath.empty() && ResourceManager::getInstance()->fileExists(imagePath))
+ 	{
+ 		auto maxSize = mBackground.getMaxSizeInfo();
+ 		mTexture = TextureResource::get(imagePath, false, linearSmooth, true, false, false, &maxSize);
+--- a/es-core/src/Window.cpp
++++ b/es-core/src/Window.cpp
+@@ -938,7 +938,7 @@
+   std::string alternateSplashScreen = Settings::getInstance()->getString("AlternateSplashScreen");
+   if(alternateSplashScreen != "" && Utils::FileSystem::exists(alternateSplashScreen))
+     return alternateSplashScreen;
+-  return DEFAULT_SPLASH_IMAGE;
++  return "";
+ }
+ 
+ void Window::setCustomSplashScreen(std::string imagePath, std::string customText, IBindable* bindable)
+@@ -946,12 +946,9 @@
+ 	if (Settings::getInstance()->getBool("HideWindow"))
+ 		return;
+ 
+-	if (!Utils::FileSystem::exists(imagePath))
+-		mSplash = std::make_shared<Splash>(this, getCustomSplashScreenImage(), false, bindable);
+-	else
+-		mSplash = std::make_shared<Splash>(this, imagePath, false, bindable);
+-
+-	mSplash->update(customText);
++	// Only a loading message, without the game image or the default logo
++	mSplash = std::make_shared<Splash>(this, getCustomSplashScreenImage(), false, bindable);
++	mSplash->update(_("Loading..."));
+ }
+ 
+ void Window::renderSplashScreen(std::string text, float percent, float opacity)
+@@ -959,7 +956,12 @@
+ 	if (mSplash == NULL)
+ 		mSplash = std::make_shared<Splash>(this, getCustomSplashScreenImage());
+ 
+-	mSplash->update(text, percent);
++	// The steps of the loading are not shown
++	if (percent >= 0 || text.empty())
++		mSplash->update(_("Loading..."));
++	else
++		mSplash->update(text);
++
+ 	mSplash->render(opacity);
+ 
+ #if WIN32

@@ -130,6 +130,10 @@ makeinstall_target() {
       exit 1
     fi
 
+  # The in-game menu uses the font of the interface
+  mkdir -p ${INSTALL}/usr/share/fonts/rainyhearts
+    cp $(get_pkg_directory es-theme-skullos)/sources/fonts/rainyhearts.ttf ${INSTALL}/usr/share/fonts/rainyhearts
+
   # Make sure the shader directories exist for overlayfs.
   mkdir -p ${INSTALL}/usr/share/{common,glsl,slang}-shaders
     touch ${INSTALL}/usr/share/{common,glsl,slang}-shaders/.overlay

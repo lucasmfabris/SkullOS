@@ -373,7 +373,7 @@ function configure_hotkeys() {
                                input_menu_toggle_btn input_save_state_btn         \
                                input_load_state_btn input_toggle_fast_forward_btn \
                                input_toggle_fast_forward_axis input_rewind_axis   \
-                               input_rewind_btn
+                               input_rewind_btn input_hotkey_block_delay
             do
                 clear_setting "${HKEYSETTING}"
             done
@@ -384,11 +384,23 @@ function configure_hotkeys() {
             else
                 echo 'input_enable_hotkey_btn = '\"${input_enable_hotkey_btn}\" >>${RETROARCH_CONFIG}
             fi
+            ### A gamepad may use one button for both: held with another button
+            ### it is the hotkey modifier, pressed alone it opens the menu.
+            local MENU_TOGGLE_BTN="${input_x_btn}"
+            local HOTKEY_BLOCK_DELAY="5"
+            if [ -n "${input_enable_hotkey_btn}" ] && \
+               [ "${input_enable_hotkey_btn}" = "${input_menu_toggle_btn}" ]
+            then
+                MENU_TOGGLE_BTN="${input_menu_toggle_btn}"
+                ### Presses shorter than the delay do not open the menu.
+                HOTKEY_BLOCK_DELAY="0"
+            fi
             cat <<EOF >>${RETROARCH_CONFIG}
+input_hotkey_block_delay = "${HOTKEY_BLOCK_DELAY}"
 input_bind_hold = "${input_select_btn}"
 input_exit_emulator_btn = "${input_start_btn}"
 input_fps_toggle_btn = "${input_y_btn}"
-input_menu_toggle_btn = "${input_x_btn}"
+input_menu_toggle_btn = "${MENU_TOGGLE_BTN}"
 input_save_state_btn = "${input_r_btn}"
 input_load_state_btn = "${input_l_btn}"
 EOF
@@ -633,6 +645,18 @@ EOF
     fi
 }
 
+function set_language() {
+    # RetroArch menus follow the language of the interface
+    case "$(get_setting system.language)" in
+        pt_BR)
+            add_setting "none" "user_language" "7"
+        ;;
+        *)
+            add_setting "none" "user_language" "0"
+        ;;
+    esac
+}
+
 function set_translation() {
     local USE_AI_SERVICE="$(game_setting ai_service_enabled)"
     case ${USE_AI_SERVICE} in
@@ -770,18 +794,36 @@ function set_rewind() {
     esac
 }
 
-function set_savestates() {
-    local SAVESTATES="$(game_setting incrementalsavestates)"
-    local MAXINCREMENTALSAVES="$(game_setting maxincrementalsaves)"
-    case ${SAVESTATES} in
-        0|false|none)
-            add_setting "none" "savestate_auto_index" "false"
+function set_rewind_step() {
+    ### Frames between the states kept for rewind. A PlayStation state is over
+    ### 4MB, too much to copy on every frame.
+    case ${PLATFORM} in
+        psx)
+            add_setting "none" "rewind_granularity" "10"
         ;;
         *)
-            add_setting "none" "savestate_auto_index" "true"
+            add_setting "none" "rewind_granularity" "2"
         ;;
     esac
-    add_setting "none" "savestate_max_keep" "${MAXINCREMENTALSAVES}"
+}
+
+function set_fastforward() {
+    ### This is a limit: a game that cannot reach it runs as fast as it can.
+    case ${PLATFORM} in
+        psx)
+            add_setting "none" "fastforward_ratio" "4.000000"
+        ;;
+        *)
+            add_setting "none" "fastforward_ratio" "6.000000"
+        ;;
+    esac
+}
+
+function set_savestates() {
+    # Every save takes a new slot and none is ever removed, so that an
+    # existing save state cannot be replaced.
+    add_setting "none" "savestate_auto_index" "true"
+    add_setting "none" "savestate_max_keep" "0"
 }
 
 function set_autosave() {
@@ -1322,6 +1364,7 @@ set_config_save &
 set_fps &
 set_cheevos &
 set_translation &
+set_language &
 set_aspectratio &
 set_filtering &
 set_integerscale &
@@ -1329,6 +1372,8 @@ set_shader &
 set_filter &
 set_overlay &
 set_rewind &
+set_rewind_step &
+set_fastforward &
 set_savestates &
 set_autosave &
 set_netplay &

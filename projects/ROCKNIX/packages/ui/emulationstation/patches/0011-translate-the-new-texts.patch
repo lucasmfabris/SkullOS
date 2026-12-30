@@ -1,0 +1,154 @@
+--- a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
++++ b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+@@ -2265,7 +2265,7 @@
+ msgstr "USAR CACHÊ DE SISTEMA DE ARQUIVOS"
+ 
+ msgid "REBOOT REQUIRED TO APPLY THE NEW CONFIGURATION"
+-msgstr "É NECESSÁRIO REINICIAR O SISTEMA PARA APLICAR A NOVA CONFIGURAÇÃO"
++msgstr "REINICIE PARA APLICAR A MUDANÇA"
+ 
+ msgid "DOWNLOADS"
+ msgstr "TRANSFERÊNCIAS"
+@@ -2988,7 +2988,7 @@
+ msgstr "REINICIAR SISTEMA"
+ 
+ msgid "REALLY RESTART?"
+-msgstr "DESEJA REINICIAR ?"
++msgstr "DESEJA REINICIAR?"
+ 
+ msgid "SUSPEND SYSTEM"
+ msgstr "SUSPENDER SISTEMA"
+@@ -3000,7 +3000,7 @@
+ msgstr "DESLIGAR SISTEMA"
+ 
+ msgid "REALLY SHUTDOWN?"
+-msgstr "DESEJA DESLIGAR ?"
++msgstr "DESEJA DESLIGAR?"
+ 
+ msgid "FAST SHUTDOWN SYSTEM"
+ msgstr "DESLIGAR SISTEMA RAPIDAMENTE"
+@@ -4108,7 +4108,7 @@
+ msgstr "BATERIA"
+ 
+ msgid "BATTERY WARNING THRESHOLD"
+-msgstr "NÍVEL DO AVISO DE BATERIA"
++msgstr "NÍVEL DO AVISO"
+ 
+ msgid "BOTTOM SCREEN CONTENT"
+ msgstr "CONTEÚDO DA TELA INFERIOR"
+@@ -4602,8 +4602,8 @@
+ msgid "POWER OFF"
+ msgstr "DESLIGAR"
+ 
+-msgid "USB CONNECTION"
+-msgstr "LIGAR VIA USB"
++msgid "USB FUNCTIONS"
++msgstr "FUNÇÕES DO USB"
+ 
+ msgid "ACTIVE"
+ msgstr "ATIVO"
+@@ -4611,8 +4611,8 @@
+ msgid "TRANSFER FILES"
+ msgstr "TRANSFERIR ARQUIVOS"
+ 
+-msgid "Copy games between the console and a computer."
+-msgstr "Copia jogos entre o console e o computador."
++msgid "Copy games between the console and a computer. Connect the cable to the OTG port."
++msgstr "Copie jogos entre o console e um computador. Conecte o cabo na porta OTG."
+ 
+ msgid "NETWORK OVER USB"
+ msgstr "REDE PELO USB"
+@@ -4626,8 +4626,8 @@
+ msgid "THE USB MODE COULD NOT BE CHANGED. UNPLUG ANY USB ACCESSORY AND TRY AGAIN."
+ msgstr "NÃO FOI POSSÍVEL MUDAR O MODO USB. DESCONECTE OS ACESSÓRIOS USB E TENTE DE NOVO."
+ 
+-msgid "FILE TRANSFER IS ON. CONNECT THE CONSOLE TO THE COMPUTER WITH A USB CABLE."
+-msgstr "TRANSFERÊNCIA DE ARQUIVOS LIGADA. CONECTE O CONSOLE AO COMPUTADOR COM UM CABO USB."
++msgid "FILE TRANSFER IS ON. CONNECT THE CABLE TO THE OTG PORT."
++msgstr "TRANSFERÊNCIA DE ARQUIVOS LIGADA. CONECTE O CABO NA PORTA OTG."
+ 
+ msgid "USB NETWORK IS ON. THE CONSOLE ADDRESS IS "
+ msgstr "REDE PELO USB LIGADA. O ENDEREÇO DO CONSOLE É "
+@@ -4638,30 +4638,6 @@
+ msgid "SAVED GAMES"
+ msgstr "SAVES DO JOGO"
+ 
+-msgid "THIS GAME HAS NO SAVES YET"
+-msgstr "NENHUM SAVE NESTE JOGO AINDA"
+-
+-msgid "AVAILABLE SAVES"
+-msgstr "SAVES DISPONÍVEIS"
+-
+-msgid "CONTINUE AUTOMATIC SAVE"
+-msgstr "CONTINUAR SAVE AUTOMÁTICO"
+-
+-msgid "CONTINUE SAVE"
+-msgstr "CONTINUAR SAVE"
+-
+-msgid "Starts from the beginning, without an automatic save on exit."
+-msgstr "Começa do zero, sem save automático ao sair."
+-
+-msgid "Starts from the beginning and saves on exit."
+-msgstr "Começa do zero e salva sozinho ao sair."
+-
+-msgid "Starts from the beginning. The saves above are kept."
+-msgstr "Começa do zero. Os saves acima são mantidos."
+-
+-msgid "NEW GAME"
+-msgstr "JOGO NOVO"
+-
+ msgid "performance"
+ msgstr "desempenho"
+ 
+@@ -4804,3 +4780,51 @@
+ 
+ #~ msgid "RESTRICT HOTKEYS TO EXIT"
+ #~ msgstr "RESTRINGIR ATALHOS PARA SAIR"
++
++msgid "DEVICE NAME"
++msgstr "NOME DO DISPOSITIVO"
++
++msgid "BRASILIA TIME"
++msgstr "BRASÍLIA"
++
++msgid "TURN SCREEN OFF AFTER"
++msgstr "APAGAR A TELA APÓS"
++
++msgid "Add the PS1 BIOS for better performance."
++msgstr "Adicione a bios para o PS1 para melhor performance."
++
++msgid "NEVER"
++msgstr "NUNCA"
++
++msgid "TIME PLAYED"
++msgstr "TEMPO JOGADO"
++
++msgid "DELETE THIS SAVE? IT CANNOT BE RECOVERED."
++msgstr "EXCLUIR ESTE SAVE? NÃO SERÁ POSSÍVEL RECUPERAR."
++
++msgid "DELETE A SAVE"
++msgstr "EXCLUIR UM SAVE"
++
++msgid "AUTOMATIC SAVE"
++msgstr "SAVE AUTOMÁTICO"
++
++msgid "SAVED GAME"
++msgstr "SAVE"
++
++msgid "The saves below are kept."
++msgstr "Os saves abaixo são mantidos."
++
++msgid "Without an automatic save on exit."
++msgstr "Sem save automático ao sair."
++
++msgid "Saves on exit."
++msgstr "Salva ao sair do jogo."
++
++msgid "RESTART"
++msgstr "REINICIAR"
++
++msgid "orange"
++msgstr "laranja"
++
++msgid "pink"
++msgstr "rosa"

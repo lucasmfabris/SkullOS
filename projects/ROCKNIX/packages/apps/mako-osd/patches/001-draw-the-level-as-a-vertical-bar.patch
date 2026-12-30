@@ -1,0 +1,101 @@
+--- a/render.c
++++ b/render.c
+@@ -135,6 +135,17 @@
+ 		text_y = icon->height + 2*style->padding.top;
+ 	}
+ 
++	// Notifications with a value are drawn as a vertical level bar, with the
++	// text centered in the bottom padding.
++	bool level_bar = progress >= 0;
++	if (level_bar) {
++		padding_height = 0;
++		padding_width = 0;
++		icon = NULL;
++		icon_vertical = false;
++		progress = progress > 100 ? 100 : progress;
++	}
++
+ 	double text_layout_width = notif_width - border_size - padding_width;
+ 	if (icon && ! icon_vertical) {
+ 		text_layout_width -= icon->width;
+@@ -195,7 +206,8 @@
+ 		text_height = text_layout_height;
+ 	}
+ 
+-	int notif_height = text_height + border_size + padding_height;
++	int notif_height = level_bar ? style->height :
++		text_height + border_size + padding_height;
+ 	if (icon && icon_vertical) {
+ 		notif_height += icon->height;
+ 		notif_height += style->icon_location == MAKO_ICON_LOCATION_TOP ?
+@@ -231,30 +243,34 @@
+ 	// we have to create a new one for progress in the meantime.
+ 	cairo_path_t *border_path = cairo_copy_path(cairo);
+ 
+-	// Render progress. We need to render this as a normal rectangle, but clip
+-	// it to the rounded rectangle we drew for the background. We also inset it
+-	// a bit further so that 0 and 100 percent are aligned to the inside edge
+-	// of the border and we can actually see the whole range.
+-	int progress_width =
+-		(notif_background_width - style->border_size) * progress / 100;
+-	if (progress_width < 0) {
+-		progress_width = 0;
+-	} else if (progress_width > notif_background_width) {
+-		progress_width = notif_background_width - style->border_size;
+-	}
++	cairo_new_path(cairo);
+ 
+-	cairo_save(cairo);
+-	cairo_clip(cairo);
+-	cairo_set_operator(cairo, style->colors.progress.operator);
+-	set_source_u32(cairo, style->colors.progress.value);
+-	set_rounded_rectangle(cairo,
+-			offset_x + style->border_size,
+-			offset_y + style->border_size,
+-			progress_width,
+-			notif_height - style->border_size,
+-			scale, 0, 0, 0, 0);
+-	cairo_fill(cairo);
+-	cairo_restore(cairo);
++	if (level_bar) {
++		int bar_x = offset_x + style->border_size + style->padding.left;
++		int bar_y = offset_y + style->border_size + style->padding.top;
++		int bar_width = notif_width - border_size -
++			style->padding.left - style->padding.right;
++		int bar_height = notif_height - border_size -
++			style->padding.top - style->padding.bottom;
++		int level = bar_height * progress / 100;
++
++		// An empty bar with a border as wide as the one around the notification
++		uint32_t color = style->colors.progress.value;
++		int line = style->border_size;
++		set_source_u32(cairo, color);
++		set_rounded_rectangle(cairo, bar_x, bar_y,
++			bar_width, bar_height, scale, 0, 0, 0, 0);
++		set_rounded_rectangle(cairo, bar_x + line, bar_y + line,
++			bar_width - 2 * line, bar_height - 2 * line, scale, 0, 0, 0, 0);
++		cairo_set_fill_rule(cairo, CAIRO_FILL_RULE_EVEN_ODD);
++		cairo_fill(cairo);
++		cairo_set_fill_rule(cairo, CAIRO_FILL_RULE_WINDING);
++
++		// Filled part, from the bottom up
++		set_rounded_rectangle(cairo, bar_x, bar_y + bar_height - level,
++			bar_width, level, scale, 0, 0, 0, 0);
++		cairo_fill(cairo);
++	}
+ 
+ 	// Render border, using the SOURCE operator to clip away the background
+ 	// and progress beneath. This is the only way to make the background appear
+@@ -308,7 +324,11 @@
+ 		cairo_restore(cairo);
+ 	}
+ 
+-	if (icon_vertical) {
++	if (level_bar) {
++		text_x = 0;
++		text_y = notif_height - border_size -
++			(style->padding.bottom + text_height) / 2;
++	} else if (icon_vertical) {
+ 		text_x = (notif_width - text_width - border_size) / 2;
+ 	} else {
+ 		text_y = (notif_height - text_height - border_size) / 2;

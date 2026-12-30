@@ -1,0 +1,409 @@
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -124,13 +124,26 @@
+ #define fake_gettext_glversion		_("VERSION")
+ #define fake_gettext_glslversion	_("SHADERS")
+ 
++#define fake_gettext_performance  _("performance")
++#define fake_gettext_powersave    _("powersave")
++#define fake_gettext_ondemand     _("ondemand")
++#define fake_gettext_conservative _("conservative")
++#define fake_gettext_interactive  _("interactive")
++#define fake_gettext_schedutil    _("schedutil")
++#define fake_gettext_userspace    _("userspace")
++#define fake_gettext_off          _("off")
++#define fake_gettext_mem          _("mem")
++#define fake_gettext_freeze       _("freeze")
++#define fake_gettext_standby      _("standby")
++
+ #define fake_gettext_disk_internal _("INTERNAL")
+ #define fake_gettext_disk_external _("ANY EXTERNAL")
+ 
+ #define fake_gettext_resolution_max_1K  _("maximum 1920x1080")
+ #define fake_gettext_resolution_max_640 _("maximum 640x480")
+ 
+-GuiMenu::GuiMenu(Window *window, bool animate) : GuiComponent(window), mMenu(window, _("MAIN MENU").c_str())
++GuiMenu::GuiMenu(Window *window, bool animate, GuiMenu* parent) : GuiComponent(window),
++	mMenu(window, (parent == nullptr ? _("MAIN MENU") : _("EXTRA SETTINGS")).c_str()), mParent(parent)
+ {
+ 	// MAIN MENU
+ 	bool isFullUI = !UIModeController::getInstance()->isUIModeKid() && !UIModeController::getInstance()->isUIModeKiosk();
+@@ -145,20 +158,32 @@
+ 	// SYSTEM SETTINGS >
+ 	// QUIT >
+ 
++	// The main menu only has the everyday entries, the others are in the extra settings
++	const bool isMainMenu = isFullUI && mParent == nullptr;
++	if (isMainMenu)
++	{
++		addEntry(_("GAME SETTINGS").c_str(), true, [this] { openGamesSettings(); }, "iconGames");
++		addEntry(_("SOUND SETTINGS").c_str(), true, [this] { openSoundSettings(); }, "iconSound");
++		addEntry(_("SYSTEM SETTINGS").c_str(), true, [this] { openSystemSettings(); }, "iconSystem");
++		addEntry(_("USB CONNECTION").c_str(), true, [this] { openUsbSettings(); }, "iconNetwork");
++		addEntry(_("EXTRA SETTINGS").c_str(), true, [this] { mWindow->pushGui(new GuiMenu(mWindow, true, this)); }, "iconAdvanced");
++		addEntry(_("POWER OFF").c_str(), true, [this] { openQuitMenu(); }, "iconQuit");
++	}
++
+ 	// KODI
+ #ifdef _ENABLE_KODI_
+-	if (SystemConf::getInstance()->getBool("kodi.enabled", true) && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::KODI))
++	if (!isMainMenu && SystemConf::getInstance()->getBool("kodi.enabled", true) && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::KODI))
+ 		addEntry(_("KODI MEDIA CENTER").c_str(), false, [this] 
+ 	{ 
+ 		Window *window = mWindow;
+-		delete this;
++		closeWithParent();
+ 		if (!ApiSystem::getInstance()->launchKodi(window))
+ 			LOG(LogWarning) << "Shutdown terminated with non-zero result!";
+ 
+ 	}, "iconKodi");	
+ #endif
+ 
+-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RETROACHIVEMENTS) &&
++	if (!isMainMenu && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::RETROACHIVEMENTS) &&
+ 		SystemConf::getInstance()->getBool("global.retroachievements") &&
+ 		Settings::getInstance()->getBool("RetroachievementsMenuitem") && 
+ 		SystemConf::getInstance()->get("global.retroachievements.username") != "")
+@@ -167,12 +192,12 @@
+ 					return;
+ 				GuiRetroAchievements::show(mWindow); }, "iconRetroachievements");
+ 	
+-	if (isFullUI && ViewController::get()->getState().viewing == ViewController::GAME_LIST)
++	if (isFullUI && !isMainMenu && ViewController::get()->getState().viewing == ViewController::GAME_LIST)
+ 	{
+ 		auto listAction = [this](const std::string& action)
+ 		{
+ 			auto view = ViewController::get()->getGameListView(ViewController::get()->getState().getSystem());
+-			delete this;
++			closeWithParent();
+ 			view->onAction(action);
+ 		};
+ 
+@@ -181,14 +206,16 @@
+ 		addEntry(_("SEARCH").c_str(), true, [listAction] { listAction("search"); }, "iconScraper");
+ 	}
+ 
+-	if (isFullUI)
++	if (isMainMenu)
++	{
++		// Everything else is in the extra settings
++	}
++	else if (isFullUI)
+ 	{
+ #if defined(BATOCERA) || defined(ROCKNIX)
+-		addEntry(_("GAME SETTINGS").c_str(), true, [this] { openGamesSettings(); }, "iconGames");
+ 		addEntry(GuiControllersSettings::getControllersSettingsLabel(), true, [window] { GuiControllersSettings::openControllersSettings(window); }, "iconControllers");
+ 		addEntry(_("USER INTERFACE SETTINGS").c_str(), true, [this] { openUISettings(); }, "iconUI");
+ 		addEntry(_("GAME COLLECTION SETTINGS").c_str(), true, [this] { openCollectionSystemSettings(); }, "iconAdvanced");
+-		addEntry(_("SOUND SETTINGS").c_str(), true, [this] { openSoundSettings(); }, "iconSound");
+ 
+ 		if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::WIFI))
+ 			addEntry(_("NETWORK SETTINGS").c_str(), true, [this] { openNetworkSettings(); }, "iconNetwork");
+@@ -225,8 +252,6 @@
+ 			(ApiSystem::getInstance()->isScriptingSupported(ApiSystem::THEBEZELPROJECT) && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::DECORATIONS)) ||
+ 			ApiSystem::getInstance()->isScriptingSupported(ApiSystem::UPGRADE))
+ 			addEntry(_("UPDATES & DOWNLOADS"), true, [this] { openUpdatesSettings(); }, "iconUpdates");
+-
+-		addEntry(_("SYSTEM SETTINGS").c_str(), true, [this] { openSystemSettings(); }, "iconSystem");
+ 	}
+ 	else
+ 	{
+@@ -237,7 +262,8 @@
+ #ifdef WIN32
+ 	addEntry(_("QUIT"), !Settings::getInstance()->getBool("ShowOnlyExit") || !Settings::getInstance()->getBool("ShowExit"), [this] { openQuitMenu(); }, "iconQuit");
+ #else
+-	addEntry(_("QUIT").c_str(), true, [this] { openQuitMenu(); }, "iconQuit");
++	if (!isFullUI)
++		addEntry(_("QUIT").c_str(), true, [this] { openQuitMenu(); }, "iconQuit");
+ #endif
+ 	
+ 	addChild(&mMenu);
+@@ -489,7 +515,13 @@
+ 	if(GuiComponent::input(config, input))
+ 		return true;
+ 
+-	if((config->isMappedTo(BUTTON_BACK, input) || config->isMappedTo("start", input)) && input.value != 0)
++	if(config->isMappedTo("start", input) && input.value != 0)
++	{
++		closeWithParent();
++		return true;
++	}
++
++	if(config->isMappedTo(BUTTON_BACK, input) && input.value != 0)
+ 	{
+ 		delete this;
+ 		return true;
+@@ -498,12 +530,19 @@
+ 	return false;
+ }
+ 
++void GuiMenu::closeWithParent()
++{
++	GuiMenu* parent = mParent;
++	delete this;
++	delete parent;
++}
++
+ std::vector<HelpPrompt> GuiMenu::getHelpPrompts()
+ {
+ 	std::vector<HelpPrompt> prompts;
+ 	prompts.push_back(HelpPrompt("up/down", _("CHOOSE"))); 
+ 	prompts.push_back(HelpPrompt(BUTTON_OK, _("SELECT"))); 
+-	prompts.push_back(HelpPrompt("start", _("CLOSE"), [&] { delete this; }));
++	prompts.push_back(HelpPrompt("start", _("CLOSE"), [&] { closeWithParent(); }));
+ 	return prompts;
+ }
+ 
+@@ -1407,9 +1446,9 @@
+ 
+ 		auto updatesBranchList = std::make_shared<OptionListComponent<std::string> >(mWindow, _("UPDATE BRANCH"), false);
+ 		std::string updatesBranch = SystemConf::getInstance()->get("updates.branch");
+-		updatesBranchList->add("auto", "auto", updatesBranch == "auto");
+-		updatesBranchList->add("release", "stable", updatesBranch == "stable");
+-		updatesBranchList->add("nightly", "nightly", updatesBranch == "nightly");
++		updatesBranchList->add(_("AUTO"), "auto", updatesBranch == "auto");
++		updatesBranchList->add(_("STABLE"), "stable", updatesBranch == "stable");
++		updatesBranchList->add(_("NIGHTLY"), "nightly", updatesBranch == "nightly");
+ 		updateGui->addWithLabel(_("UPDATE BRANCH"), updatesBranchList);
+ 		updatesBranchList->setSelectedChangedCallback([](std::string name)
+ 		{
+@@ -2212,12 +2251,12 @@
+ 	bool cfound = false;
+ 	for (auto it = availableGovernors.begin(); it != availableGovernors.end(); it++)
+ 	{
+-		optionsGovernors->add((*it), (*it), selectedGovernors == (*it));
++		optionsGovernors->add(_((*it).c_str()), (*it), selectedGovernors == (*it));
+ 		if (selectedGovernors == (*it))
+ 			cfound = true;
+ 	}
+ 	if (!cfound)
+-		optionsGovernors->add(selectedGovernors, selectedGovernors, true);
++		optionsGovernors->add(_(selectedGovernors.c_str()), selectedGovernors, true);
+ 	s->addWithLabel(_("DEFAULT SCALING GOVERNOR"), optionsGovernors);
+ 	s->addSaveFunc([selectedGovernors, optionsGovernors]
+ 	{
+@@ -2240,7 +2279,7 @@
+ 	
+ 	for (auto it = availableGpuGovernors.begin(); it != availableGpuGovernors.end(); it++)
+ 	{
+-		optionsGpuGovernors->add((*it), (*it), selectedGpuGovernor == (*it));
++		optionsGpuGovernors->add(_((*it).c_str()), (*it), selectedGpuGovernor == (*it));
+ 		if (selectedGpuGovernor == (*it))
+ 			selectedGpuGovernorFound = true;
+ 	}
+@@ -2380,12 +2419,12 @@
+ 		bool found = false;
+ 		for (auto it = availableSleepModes.begin(); it != availableSleepModes.end(); it++)
+ 		{
+-			optionsSleep->add((*it), (*it), selectedSleep == (*it));
++			optionsSleep->add(_((*it).c_str()), (*it), selectedSleep == (*it));
+ 			if (selectedSleep == (*it))
+ 				found = true;
+ 		}
+ 		if (!found)
+-			optionsSleep->add(selectedSleep, selectedSleep, true);
++			optionsSleep->add(_(selectedSleep.c_str()), selectedSleep, true);
+ 		s->addWithLabel(_("DEVICE SUSPEND MODE"), optionsSleep);
+ 		s->addSaveFunc([this, optionsSleep, selectedSleep]
+ 		{
+@@ -3280,7 +3319,7 @@
+ #if defined(S922X) || defined(RK3588) || defined(RK3399)|| defined(RK3576)|| defined(SM4450) || defined(SM6115) || defined(SM8250) || defined(SM8550) || defined(SM8650)
+ 	// Core chooser
+ 	auto cores_used = std::make_shared<OptionListComponent<std::string>>(mWindow, _("CORES USED"));
+-	cores_used->addRange({ {("DEFAULT"), "" }, { _("ALL"), "all" },{ _("BIG") , "big" },{ _("LITTLE") , "little" } }, SystemConf::getInstance()->get(configName + ".cores"));
++	cores_used->addRange({ { _("DEFAULT"), "" }, { _("ALL"), "all" },{ _("BIG") , "big" },{ _("LITTLE") , "little" } }, SystemConf::getInstance()->get(configName + ".cores"));
+ 	guiSystemOptions->addWithLabel(_("CORES USED"), cores_used);
+ 	guiSystemOptions->addSaveFunc([cores_used, configName] { SystemConf::getInstance()->set(configName + ".cores", cores_used->getSelected()); });
+ #endif
+@@ -3319,12 +3358,12 @@
+ 	cfound = false;
+ 	for (auto it = availableGovernors.begin(); it != availableGovernors.end(); it++)
+ 	{
+-		optionsGovernors->add((*it), (*it), selectedGovernors == (*it));
++		optionsGovernors->add(_((*it).c_str()), (*it), selectedGovernors == (*it));
+ 		if (selectedGovernors == (*it))
+ 			cfound = true;
+ 	}
+ 	if (!cfound)
+-		optionsGovernors->add(selectedGovernors, selectedGovernors, true);
++		optionsGovernors->add(_(selectedGovernors.c_str()), selectedGovernors, true);
+ 
+ 	guiSystemOptions->addWithLabel(_("CPU SCALING GOVERNOR"), optionsGovernors);
+ 
+@@ -3348,7 +3387,7 @@
+ 	
+ 	for (auto it = availableGpuGovernors.begin(); it != availableGpuGovernors.end(); it++)
+ 	{
+-		optionsGpuGovernors->add((*it), (*it), selectedGpuGovernor == (*it));
++		optionsGpuGovernors->add(_((*it).c_str()), (*it), selectedGpuGovernor == (*it));
+ 		if (selectedGpuGovernor == (*it))
+ 			selectedGpuGovernorFound = true;
+ 	}
+@@ -3368,7 +3407,7 @@
+ 	// Per game/core/emu Mangohud
+ 	if (Utils::Platform::GetEnv("DEVICE_MANGOHUD_SUPPORT") == "true"){
+ 		auto mangohud = std::make_shared<OptionListComponent<std::string>>(mWindow, _("MANGOHUD OVERLAY"));
+-		mangohud->addRange({ {("DEFAULT"), "" }, { _("ENABLED"), "1" },{ _("DISABLED") , "0" } }, SystemConf::getInstance()->get(configName + ".rocknix.mangohud.enabled"));
++		mangohud->addRange({ { _("DEFAULT"), "" }, { _("ENABLED"), "1" },{ _("DISABLED") , "0" } }, SystemConf::getInstance()->get(configName + ".rocknix.mangohud.enabled"));
+ 		guiSystemOptions->addWithLabel(_("MANGOHUD OVERLAY"), mangohud);
+ 		guiSystemOptions->addSaveFunc([mangohud, configName] { SystemConf::getInstance()->set(configName + ".rocknix.mangohud.enabled", mangohud->getSelected()); });
+ 	}
+@@ -3376,7 +3415,7 @@
+ 	// Per game/core/emu sway hide cursor
+ 	if (Utils::Platform::GetEnv("UI_SERVICE").find("sway") != std::string::npos) {
+ 		auto rocknixHideCursor = std::make_shared<OptionListComponent<std::string>>(mWindow, _("HIDE_CURSOR"));
+-		rocknixHideCursor->addRange({ {("DEFAULT"), "" }, { _("ENABLED"), "1" },{ _("DISABLED") , "0" } }, SystemConf::getInstance()->get(configName + ".rocknix.sway.hide_cursor"));
++		rocknixHideCursor->addRange({ { _("DEFAULT"), "" }, { _("ENABLED"), "1" },{ _("DISABLED") , "0" } }, SystemConf::getInstance()->get(configName + ".rocknix.sway.hide_cursor"));
+ 		guiSystemOptions->addWithLabel(_("HIDE CURSOR"), rocknixHideCursor);
+ 		guiSystemOptions->addSaveFunc([rocknixHideCursor, configName] { SystemConf::getInstance()->set(configName + ".rocknix.sway.hide_cursor", rocknixHideCursor->getSelected()); });
+ 	}
+@@ -5382,14 +5421,63 @@
+ 
+ 		if (s->getVariable("reloadGuiMenu"))
+ 		{
+-			delete pthis;
+-			window->pushGui(new GuiMenu(window));
++			// Opened from the extra settings: rebuild both menus
++			pthis->closeWithParent();
++
++			auto mainMenu = new GuiMenu(window);
++			window->pushGui(mainMenu);
++			window->pushGui(new GuiMenu(window, true, mainMenu));
+ 		}
+ 	});
+ 
+ 	mWindow->pushGui(s);
+ }
+ 
++void GuiMenu::openUsbSettings()
++{
++	Window* window = mWindow;
++
++	std::string current = Utils::String::trim(Utils::Platform::GetShOutput("/usr/bin/usbgadget"));
++	if (current.empty())
++		current = "disabled";
++
++	auto s = new GuiSettings(mWindow, _("USB CONNECTION").c_str());
++	auto theme = ThemeData::getMenuTheme();
++
++	auto addMode = [window, s, theme, current](const std::string& label, const std::string& description, const std::string& mode)
++	{
++		std::shared_ptr<TextComponent> state;
++		if (mode == current)
++			state = std::make_shared<TextComponent>(window, _("ACTIVE"), theme->TextSmall.font, theme->Text.color);
++
++		s->addWithDescription(label, description, state, [window, s, mode]
++		{
++			Utils::Platform::runSystemCommand("/usr/bin/usbgadget " + mode, "", nullptr);
++
++			std::string message;
++			if (Utils::String::trim(Utils::Platform::GetShOutput("/usr/bin/usbgadget")) != mode)
++				message = _("THE USB MODE COULD NOT BE CHANGED. UNPLUG ANY USB ACCESSORY AND TRY AGAIN.");
++			else if (mode == "file_transfer")
++				message = _("FILE TRANSFER IS ON. CONNECT THE CONSOLE TO THE COMPUTER WITH A USB CABLE.");
++			else if (mode == "network")
++				message = _("USB NETWORK IS ON. THE CONSOLE ADDRESS IS ") + Utils::String::trim(Utils::Platform::GetShOutput("/usr/bin/usbgadget address"));
++			else
++				message = _("THE USB CONNECTION IS OFF.");
++
++			// Closing the menu deletes this function and what it captured
++			Window* w = window;
++			s->close();
++			w->pushGui(new GuiMsgBox(w, message, _("OK"), nullptr));
++		}, "", mode == current, true);
++	};
++
++	addMode(_("TRANSFER FILES"), _("Copy games between the console and a computer."), "file_transfer");
++	addMode(_("NETWORK OVER USB"), _("Access the console from a computer as a network device."), "network");
++	addMode(_("OFF"), _("Only charge, or use USB accessories."), "disabled");
++
++	mWindow->pushGui(s);
++}
++
+ void GuiMenu::openSoundSettings()
+ {
+ 	auto s = new GuiSettings(mWindow, _("SOUND SETTINGS").c_str());
+@@ -5854,28 +5942,6 @@
+ 		SystemConf::getInstance()->set("simplehttp.enabled", simplehttpenabled ? "1" : "0");
+ 	});
+ 
+-	const std::string usbGadgetScript = "/usr/bin/usbgadget";
+-	auto optionsUSBGadget = std::make_shared<OptionListComponent<std::string> >(mWindow, _("USB GADGET FUNCTION"), false);
+-	std::string selectedUSBGadget = std::string(Utils::Platform::GetShOutput(R"(/usr/bin/usbgadget)"));
+-	if (selectedUSBGadget.empty())
+-		selectedUSBGadget = "disabled";
+-
+-	std::string a;
+-	for(std::stringstream ss(Utils::Platform::GetShOutput(R"(/usr/bin/usbgadget --options)")); getline(ss, a, ' '); ) {
+-		optionsUSBGadget->add(a, a, a == selectedUSBGadget);
+-	}
+-	s->addWithLabel(_("USB GADGET FUNCTION"), optionsUSBGadget);
+-
+-	s->addSaveFunc([this, window, usbGadgetScript, optionsUSBGadget, selectedUSBGadget] {
+-		if (optionsUSBGadget->changed()) {
+-			Utils::Platform::runSystemCommand(usbGadgetScript + " " + optionsUSBGadget->getSelected(), "", nullptr);
+-			if (optionsUSBGadget->getSelected() == "network") {
+-				std::string usbip = std::string(Utils::Platform::GetShOutput(R"(/usr/bin/usbgadget address)"));
+-				mWindow->pushGui(new GuiMsgBox(mWindow, _("USB Networking enabled, the device IP is ") + usbip, _("OK"), nullptr));
+-			}
+-		}
+-	});
+-
+ 	// CLOUD SERVICES
+ 	s->addGroup(_("CLOUD SERVICES"));
+ 
+@@ -7151,7 +7217,7 @@
+ 			return;
+ 		}
+ 
+-		window->pushGui(new GuiMsgBox(window, "ARE YOU SURE YOU WANT TO EJECT THIS DRIVE?\n\nThis will unmount the drive and remove it from the boot configuration.",
++		window->pushGui(new GuiMsgBox(window, _("ARE YOU SURE YOU WANT TO EJECT THIS DRIVE?\n\nThis will unmount the drive and remove it from the boot configuration."),
+ 			"YES, EJECT", [s, window, path]
+ 			{
+ 				auto* ac = window->createAsyncNotificationComponent();
+@@ -7164,7 +7230,7 @@
+ 						ac->close();
+ 
+ 						if (success) {
+-							window->pushGui(new GuiMsgBox(window, "DEVICE EJECTED SAFELY.\nGAME LISTS WILL REFRESH WHEN YOU CLICK OK.", "OK", [window, s] {
++							window->pushGui(new GuiMsgBox(window, _("DEVICE EJECTED SAFELY.\nGAME LISTS WILL REFRESH WHEN YOU CLICK OK."), "OK", [window, s] {
+ 								s->close(); 
+                                 if (ViewController::get()) {
+                                     if (ThreadedScraper::isRunning() || ThreadedHasher::isRunning()) {
+@@ -7175,7 +7241,7 @@
+                                 }
+ 							}));
+ 						} else {
+-							window->pushGui(new GuiMsgBox(window, "FAILED TO EJECT DEVICE.", "OK"));
++							window->pushGui(new GuiMsgBox(window, _("FAILED TO EJECT DEVICE."), "OK"));
+ 						}
+ 					});
+ 				});
+--- a/es-app/src/guis/GuiMenu.h
++++ b/es-app/src/guis/GuiMenu.h
+@@ -26,7 +26,7 @@
+ class GuiMenu : public GuiComponent
+ {
+ public:
+-        GuiMenu(Window* window, bool animate = true);
++        GuiMenu(Window* window, bool animate = true, GuiMenu* parent = nullptr);
+ 
+         bool input(InputConfig* config, Input input) override;        
+         std::vector<HelpPrompt> getHelpPrompts() override;      
+@@ -55,6 +55,8 @@
+         void openGamesSettings();       
+         void openNetworkSettings(bool selectWifiEnable = false, bool selectAdhocEnable = false);        
+         void openQuitMenu();
++        void openUsbSettings();
++        void closeWithParent();
+         void openSystemInformations();
+         void openServicesSettings();
+         void openZramSettings();
+@@ -78,6 +80,7 @@
+         void openSystemEmulatorSettings(SystemData* system);
+ 
+         MenuComponent mMenu;
++        GuiMenu* mParent; // Set in the extra settings menu, which opens over the main menu
+         std::shared_ptr<TextComponent> mVersion;
+ 
+         static std::shared_ptr<OptionListComponent<std::string>> createRatioOptionList(Window *window, std::string configname);

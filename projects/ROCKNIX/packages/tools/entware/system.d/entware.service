@@ -13,4 +13,4 @@ ExecStop=/opt/etc/init.d/rc.unslung stop
 RemainAfterExit=yes
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=rocknix.target

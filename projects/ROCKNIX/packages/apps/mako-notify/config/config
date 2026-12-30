@@ -1,11 +1,21 @@
 max-visible=1
 layer=overlay
-font=monospace 30
+font=rainyhearts 32px
 text-color=#ffffff
 text-alignment=center
 background-color=#000000
-border-size=0
-border-radius=10
+border-color=#ffffff
+border-size=2
+border-radius=0
 default-timeout=1500
 anchor=top-center
 width=500
+
+[category=volume]
+format=%s
+progress-color=#ffffff
+anchor=top-left
+margin=19,13
+padding=6,14,40
+width=67
+height=169

@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2025-present ROCKNIX (https://github.com/ROCKNIX)
 
-. /etc/profile
+# EmulationStation already runs with the profile loaded, only the functions are needed
+. /etc/profile.d/001-functions
 
 if [ -z "${DEVICE_SERIAL_NUMBER_PATH}" ]; then
   log $0 "SERIAL NUMBER CHECK: This device has no unique serial number to check, skipping and continue to Emulation Station"

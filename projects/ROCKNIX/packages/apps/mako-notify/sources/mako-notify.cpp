@@ -6,6 +6,9 @@
 #include <iostream>
 #include <string>
 #include <fstream>
+#include <sstream>
+#include <algorithm>
+#include <cstdlib>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -49,6 +52,28 @@ void ensure_mako_config() {
     }
 }
 
+// A config created by an older version has no volume bar style: copy that
+// section from the default config, without touching the rest of the file
+void ensure_volume_style() {
+    const std::string section = "[category=volume]";
+    std::stringstream current, defaults;
+    current << std::ifstream(CONFIG_FILE).rdbuf();
+    if (current.str().find(section) != std::string::npos) {
+        return;
+    }
+
+    defaults << std::ifstream(DEFAULT_CONFIG_FILE).rdbuf();
+    size_t start = defaults.str().find(section);
+    if (start == std::string::npos) {
+        return;
+    }
+
+    std::ofstream ofs(CONFIG_FILE, std::ios::app);
+    ofs << "\n" << defaults.str().substr(start);
+    ofs.close();
+    system("makoctl reload > /dev/null 2>&1");
+}
+
 // Check focused app function
 std::string get_focused_app() {
     std::string result;
@@ -65,9 +90,19 @@ std::string get_focused_app() {
     return result;
 }
 
+void append_hint(DBusMessageIter* dict, const char* key, int type, const char* signature, const void* value) {
+    DBusMessageIter entry, variant;
+    dbus_message_iter_open_container(dict, DBUS_TYPE_DICT_ENTRY, nullptr, &entry);
+    dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &key);
+    dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, signature, &variant);
+    dbus_message_iter_append_basic(&variant, type, value);
+    dbus_message_iter_close_container(&entry, &variant);
+    dbus_message_iter_close_container(dict, &entry);
+}
+
 int main(int argc, char* argv[]) {
     if (argc < 2) {
-        std::cerr << "Usage: " << argv[0] << " <message>" << std::endl;
+        std::cerr << "Usage: " << argv[0] << " <message> [-no-es] [-no-ra] [-volume <0-100>]" << std::endl;
         std::cerr << "Example: " << argv[0] << " \"Hello World\"" << std::endl;
         return 1;
     }
@@ -75,15 +110,19 @@ int main(int argc, char* argv[]) {
     // Ensure config exists and mako is reloaded before anything else
     ensure_mako_config();
 
-    // check for -no-es / -no-ra option
+    // check for -no-es / -no-ra / -volume option
     bool no_es_flag = false;
     bool no_ra_flag = false;
+    int32_t volume = -1;
     for (int i = 2; i < argc; ++i) {
         if (std::string(argv[i]) == "-no-es") {
             no_es_flag = true;
         }
         if (std::string(argv[i]) == "-no-ra") {
             no_ra_flag = true;
+        }
+        if (std::string(argv[i]) == "-volume" && i + 1 < argc) {
+            volume = std::clamp(std::atoi(argv[++i]), 0, 100);
         }
     }
 
@@ -97,6 +136,10 @@ int main(int argc, char* argv[]) {
         if (no_ra_flag && focused_app == "com.libretro.RetroArch") {
             return 0;
         }
+    }
+
+    if (volume >= 0) {
+        ensure_volume_style();
     }
 
     DBusError err;
@@ -133,7 +176,7 @@ int main(int argc, char* argv[]) {
     const char* icon = "";
     const char* summary = argv[1];
     const char* body = argv[1];
-    int32_t timeout = 2000;
+    int32_t timeout = volume >= 0 ? 2650 : 2000;
 
     dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &app_name);
     dbus_message_iter_append_basic(&args, DBUS_TYPE_UINT32, &replaces_id);
@@ -146,9 +189,14 @@ int main(int argc, char* argv[]) {
     dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "s", &array_iter);
     dbus_message_iter_close_container(&args, &array_iter);
 
-    // empty dictionary for hints
+    // hints: the volume level is drawn as a bar, styled by its category
     DBusMessageIter dict_iter;
     dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "{sv}", &dict_iter);
+    if (volume >= 0) {
+        const char* category = "volume";
+        append_hint(&dict_iter, "category", DBUS_TYPE_STRING, "s", &category);
+        append_hint(&dict_iter, "value", DBUS_TYPE_INT32, "i", &volume);
+    }
     dbus_message_iter_close_container(&args, &dict_iter);
 
     dbus_message_iter_append_basic(&args, DBUS_TYPE_INT32, &timeout);

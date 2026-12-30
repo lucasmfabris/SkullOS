@@ -1,3 +1,8 @@
+The mipi-panel.dtbo included here is for the R36S with display "panel 4".
+Another display needs its own mipi-panel.dtbo in place of this one.
+Source: https://github.com/stolen/r.nix-distribution/releases/tag/panel_overlays
+(mipi-panel.dtbo.r36s-panel4)
+
 Here your device tree overlays live.
 Currently only mipi-panel.dtbo is expected which is intended for display driver stuff.
 

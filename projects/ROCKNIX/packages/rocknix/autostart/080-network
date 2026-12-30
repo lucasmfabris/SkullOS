@@ -7,10 +7,16 @@
 
 tocon "Configuring network..."
 
+### The network starts in parallel with the user interface
+wifi_when_ready() {
+  systemctl start network-online.target
+  exec nohup wifictl "${1}"
+}
+
 if [ "$(get_setting wifi.enabled)" == "0" ] || [ "$1" == "disable" ]
 then
-  nohup wifictl disable &
+  wifi_when_ready disable &
 elif [ "$(get_setting wifi.enabled)" == "1" ] || [ "$1" == "enable" ]
 then
-  nohup wifictl enable &
+  wifi_when_ready enable &
 fi

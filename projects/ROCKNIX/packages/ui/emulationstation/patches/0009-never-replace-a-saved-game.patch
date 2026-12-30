@@ -1,0 +1,369 @@
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -652,7 +652,7 @@
+ 				options.saveStateInfo = SaveStateRepository::getEmptySaveState();
+ 		}
+ 
+-		command = options.saveStateInfo->setupSaveState(this, command);		
++		command = options.saveStateInfo->setupSaveState(this, command, includeControllers);		
+ 	}
+ 
+ 	return command;
+--- a/es-app/src/SaveState.cpp
++++ b/es-app/src/SaveState.cpp
+@@ -64,7 +64,61 @@
+ 	return commandLine;
+ }
+ 
+-std::string SaveState::setupSaveState(FileData* game, const std::string& command)
++// The emulator writes its automatic save over the previous one when the game ends. Before
++// that, give the existing one its own slot, and continue from a copy.
++void SaveState::keepAutoSave(FileData* game, const std::string& startFrom, int keepSlot)
++{
++	mKeptAutoSave = "";
++
++	std::string autoFile = makeStateFilename(-1);
++	std::string autoImage = makeStateFilename(-1, true, true);
++
++	if (Utils::FileSystem::exists(autoFile))
++	{
++		std::string keptFile = makeStateFilename(keepSlot);
++		if (Utils::FileSystem::exists(keptFile) || !Utils::FileSystem::renameFile(autoFile, keptFile))
++			return;
++
++		mKeptAutoSave = keptFile;
++		mKeptAutoImage = makeStateFilename(keepSlot, true, true);
++
++		if (Utils::FileSystem::exists(autoImage))
++			Utils::FileSystem::renameFile(autoImage, mKeptAutoImage);
++	}
++
++	std::string source = startFrom == autoFile ? mKeptAutoSave : startFrom;
++	Utils::FileSystem::copyFile(source, autoFile);
++
++	std::string sourceImage = startFrom == autoFile ? mKeptAutoImage : getScreenShot();
++	if (!sourceImage.empty() && Utils::FileSystem::exists(sourceImage))
++		Utils::FileSystem::copyFile(sourceImage, autoImage);
++
++	mStartChecksum = ApiSystem::getInstance()->getMD5(autoFile, false);
++}
++
++// If the game ended without a new automatic save, put everything back as it was
++void SaveState::discardUnchangedAutoSave()
++{
++	std::string checksum = mStartChecksum;
++	mStartChecksum = "";
++
++	std::string autoFile = makeStateFilename(-1);
++	if (checksum.empty() || (Utils::FileSystem::exists(autoFile) && ApiSystem::getInstance()->getMD5(autoFile, false) != checksum))
++		return;
++
++	std::string autoImage = makeStateFilename(-1, true, true);
++	Utils::FileSystem::removeFile(autoFile);
++	Utils::FileSystem::removeFile(autoImage);
++
++	if (mKeptAutoSave.empty())
++		return;
++
++	Utils::FileSystem::renameFile(mKeptAutoSave, autoFile);
++	if (Utils::FileSystem::exists(mKeptAutoImage))
++		Utils::FileSystem::renameFile(mKeptAutoImage, autoImage);
++}
++
++std::string SaveState::setupSaveState(FileData* game, const std::string& command, bool running)
+ {
+ 	if (game == nullptr)
+ 		return command;
+@@ -96,7 +150,19 @@
+ 
+ 	bool incrementalSaveStates = SystemConf::getIncrementalSaveStates() && /*hasAutosave && */supportsIncremental;
+ 
+-	std::string path = Utils::FileSystem::getParent(fileName);
++	if (running && racommands && !fileName.empty() && nextSlot >= 0)
++	{
++		std::string autoFile = makeStateFilename(-1);
++		if (Utils::FileSystem::exists(autoFile))
++		{
++			keepAutoSave(game, fileName, nextSlot);
++
++			// This slot now has the previous automatic save
++			nextSlot++;
++		}
++		else
++			keepAutoSave(game, fileName, nextSlot);
++	}
+ 
+ 	if (slot == -1) // Run current AutoSave
+ 	{
+@@ -138,31 +204,10 @@
+ 				cmd = cmd + " -state_slot " + std::to_string(slot) + " -state_file \"" + fileName + "\"";
+ 		}
+ 
+-		if (racommands) 
++		if (racommands && running)
+ 		{
+-			// Copy to state.auto file
+-			auto autoFilename = makeStateFilename(-1);
+-			if (Utils::FileSystem::exists(autoFilename))
+-			{
+-				Utils::FileSystem::removeFile(autoFilename + ".bak");
+-				Utils::FileSystem::renameFile(autoFilename, autoFilename + ".bak");
+-			}
+-
+-			// Copy to state.auto.png file
+-			auto autoImage = autoFilename + ".png";
+-			if (Utils::FileSystem::exists(autoImage))
+-			{
+-				Utils::FileSystem::removeFile(autoImage + ".bak");
+-				Utils::FileSystem::renameFile(autoImage, autoImage + ".bak");
+-			}
+-
+-			mAutoImageBackup = autoImage;
+-			mAutoFileBackup = autoFilename;
+-
+ 			if (!fileName.empty())
+ 			{
+-				Utils::FileSystem::copyFile(fileName, autoFilename);
+-
+ 				if (incrementalSaveStates && nextSlot >= 0 && slot + 1 != nextSlot)
+ 				{
+ 					// Copy file to new slot, if the users want to reload the saved game in the slot directly from retroach
+@@ -182,9 +227,6 @@
+ {
+ 	if (racommands)
+ 	{
+-		if (slot < 0)
+-			return;
+-
+ 		if (!mNewSlotCheckSum.empty() && Utils::FileSystem::exists(mNewSlotFile))
+ 		{
+ 			// Check if the file in the slot has changed. If it's the same, then delete it & clear the slot
+@@ -193,17 +235,7 @@
+ 				Utils::FileSystem::removeFile(mNewSlotFile);
+ 		}
+ 
+-		if (!mAutoFileBackup.empty())
+-		{
+-			Utils::FileSystem::removeFile(mAutoFileBackup);
+-			Utils::FileSystem::renameFile(mAutoFileBackup + ".bak", mAutoFileBackup);
+-		}
+-
+-		if (!mAutoImageBackup.empty())
+-		{
+-			Utils::FileSystem::removeFile(mAutoImageBackup);
+-			Utils::FileSystem::renameFile(mAutoImageBackup + ".bak", mAutoImageBackup);
+-		}
++		discardUnchangedAutoSave();
+ 	}
+ 
+ 	if (this->config != nullptr && this->config->incremental)
+--- a/es-app/src/SaveState.h
++++ b/es-app/src/SaveState.h
+@@ -32,7 +32,7 @@
+ public:
+ 	virtual std::string makeStateFilename(int slot, bool fullPath = true, bool useImageGenerator = false) const;
+ 
+-	std::string setupSaveState(FileData* game, const std::string& command);
++	std::string setupSaveState(FileData* game, const std::string& command, bool running = true);
+ 	void onGameEnded(FileData* game);
+ 
+ private:
+@@ -51,9 +51,12 @@
+ 		racommands = false;
+ 	}
+ 
+-	std::string mAutoFileBackup;
+-	std::string mAutoImageBackup;
++	void keepAutoSave(FileData* game, const std::string& startFrom, int keepSlot);
++	void discardUnchangedAutoSave();
+ 
++	std::string mKeptAutoSave;
++	std::string mKeptAutoImage;
++	std::string mStartChecksum;
+ 
+ 	std::string mNewSlotFile;	
+ 	std::string mNewSlotCheckSum;
+--- a/es-app/src/guis/GuiSaveState.cpp
++++ b/es-app/src/guis/GuiSaveState.cpp
+@@ -5,10 +5,19 @@
+ #include "ApiSystem.h"
+ #include "SystemConf.h"
+ #include "guis/GuiMsgBox.h"
++#include "guis/GuiSettings.h"
+ #include "components/ImageComponent.h"
+ #include "components/MultiLineMenuEntry.h"
+ #include "SaveStateRepository.h"
+ 
++// The list colors its rows for the selection, but a picture keeps its own colors
++class SaveStateImage : public ImageComponent
++{
++public:
++	SaveStateImage(Window* window) : ImageComponent(window) { }
++	void setColor(unsigned int /*color*/) override { }
++};
++
+ GuiSaveState::GuiSaveState(Window* window, FileData* game, const std::function<void(SaveState* state)>& callback) :
+ 	GuiComponent(window), mMenu(window, _("SAVED GAMES"))
+ {
+@@ -19,8 +28,15 @@
+ 
+ 	addChild(&mMenu);
+ 
+-	mMenu.setSubTitle(mGame->getName());
++	mMenu.setTitle(mGame->getName(), ThemeData::getMenuTheme()->Title.font);
++
++	int gameTime = mGame->getSourceFileData()->getMetadata().getInt(MetaDataId::GameTime);
++	std::string hours = std::to_string(gameTime / 3600), minutes = std::to_string((gameTime / 60) % 60);
++	mMenu.setSubTitle(_("TIME PLAYED") + ": " + (gameTime >= 3600 ? hours + " h " : "") + minutes + " min");
++
+ 	mMenu.addButton(_("BACK"), _("go back"), [this] { delete this; });
++	if (!mRepository->getSaveStates(mGame).empty())
++		mMenu.addButton(_("DELETE"), _("DELETE"), [this] { openDeleteList(); });
+ 
+ 	loadList();
+ 	centerWindow();
+@@ -42,7 +58,7 @@
+ 				return file1->config->isActiveConfig(mGame);
+ 			
+ 			if (supportsIncrementalSaveStates && file1->config != nullptr ? file1->config->incremental : incrementalSaveStates)
+-				return file1->creationDate >= file2->creationDate;
++				return file1->creationDate > file2->creationDate;
+ 
+ 			return file1->slot < file2->slot; 
+ 		});
+@@ -52,10 +68,15 @@
+ 
+ 	mStates = states;
+ 
+-	if (states.empty())
+-		mMenu.addGroup(_("THIS GAME HAS NO SAVES YET"), true);
++	std::string newGame;
++	if (!mAutoSave)
++		newGame = _("Without an automatic save on exit.");
++	else if (states.empty())
++		newGame = _("Saves on exit.");
+ 	else
+-		mMenu.addGroup(_("AVAILABLE SAVES") + " (" + std::to_string(states.size()) + ")", true);
++		newGame = _("The saves below are kept.");
++
++	mMenu.addWithDescription(_("START NEW GAME"), newGame, nullptr, [this] { startNewGame(); }, "", states.empty(), true);
+ 
+ 	for (auto state : states)
+ 	{
+@@ -69,22 +90,11 @@
+ 		}
+ 
+ 		if (state->slot == -1)
+-			addState(state, _("CONTINUE AUTOMATIC SAVE"), description);
++			addState(state, _("AUTOMATIC SAVE"), description);
+ 		else
+-			addState(state, _("CONTINUE SAVE") + " " + std::to_string(state->slot), description);
++			addState(state, _("SAVED GAME") + " " + std::to_string(state->slot), description);
+ 	}
+ 
+-	std::string description;
+-	if (!mAutoSave)
+-		description = _("Starts from the beginning, without an automatic save on exit.");
+-	else if (states.empty())
+-		description = _("Starts from the beginning and saves on exit.");
+-	else
+-		description = _("Starts from the beginning. The saves above are kept.");
+-
+-	mMenu.addGroup(_("NEW GAME"), true);
+-	mMenu.addWithDescription(_("START NEW GAME"), description, nullptr, [this] { startNewGame(); }, "", states.empty(), true);
+-
+ 	updateHelpPrompts();
+ }
+ 
+@@ -97,8 +107,8 @@
+ 	std::string screenshot = state->getScreenShot();
+ 	if (!screenshot.empty())
+ 	{
+-		auto image = std::make_shared<ImageComponent>(mWindow);
+-		image->setMaxSize(Renderer::getScreenWidth() * 0.18f, text->getSize().y() * 1.4f);
++		auto image = std::make_shared<SaveStateImage>(mWindow);
++		image->setMaxSize(Renderer::getScreenWidth() * 0.18f, text->getSize().y());
+ 		image->setImage(screenshot);
+ 		row.addElement(image, false);
+ 
+@@ -160,6 +170,46 @@
+ 	run(mRepository->getDefaultAutoSaveSaveState());
+ }
+ 
++void GuiSaveState::confirmDelete(SaveState* state)
++{
++	mWindow->pushGui(new GuiMsgBox(mWindow, _("DELETE THIS SAVE? IT CANNOT BE RECOVERED."), _("YES"),
++		[this, state]
++		{
++			auto conf = state->config;
++
++			state->remove();
++
++			SaveStateRepository::renumberSlots(mGame, conf);
++			mRepository->refresh();
++
++			loadList();
++		},
++		_("NO"), nullptr));
++}
++
++void GuiSaveState::openDeleteList()
++{
++	if (mStates.empty())
++		return;
++
++	auto s = new GuiSettings(mWindow, _("DELETE A SAVE"));
++
++	for (auto state : mStates)
++	{
++		std::string label = state->slot == -1 ? _("AUTOMATIC SAVE") : _("SAVED GAME") + " " + std::to_string(state->slot);
++		s->addWithDescription(label, state->creationDate.toLocalTimeString(), nullptr, [this, s, state]
++		{
++			// Close the list first: its content changes with the answer
++			auto self = this;
++			auto toDelete = state;
++			delete s;
++			self->confirmDelete(toDelete);
++		});
++	}
++
++	mWindow->pushGui(s);
++}
++
+ SaveState* GuiSaveState::getSelectedState()
+ {
+ 	if (mMenu.size() == 0 || mMenu.isCursorToButtons())
+@@ -190,21 +240,7 @@
+ 	{
+ 		auto toDelete = getSelectedState();
+ 		if (toDelete != nullptr)
+-		{
+-			mWindow->pushGui(new GuiMsgBox(mWindow, _("ARE YOU SURE YOU WANT TO DELETE THIS ITEM?"), _("YES"), 
+-				[this, toDelete]
+-				{
+-					auto conf = toDelete->config;
+-
+-					toDelete->remove();
+-
+-					SaveStateRepository::renumberSlots(mGame, conf);
+-					mRepository->refresh();
+-
+-					loadList();
+-				}, 
+-				_("NO"), nullptr));
+-		}
++			confirmDelete(toDelete);
+ 
+ 		return true;
+ 	}
+--- a/es-app/src/guis/GuiSaveState.h
++++ b/es-app/src/guis/GuiSaveState.h
+@@ -29,6 +29,8 @@
+ 	void startNewGame();
+ 	void run(SaveState* state);
+ 	SaveState* getSelectedState();
++	void confirmDelete(SaveState* state);
++	void openDeleteList();
+ 	SaveState* getActiveAutoSave();
+ 
+ 	MenuComponent mMenu;

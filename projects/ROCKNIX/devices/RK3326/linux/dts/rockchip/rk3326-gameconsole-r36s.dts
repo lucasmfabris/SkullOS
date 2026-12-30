@@ -179,6 +179,20 @@
         };
 };
 
+/*
+ * Two-colour power LED on a single line: high is red, low is green.
+ * It has no off state. The label is used by the ledcontrol script.
+ */
+&leds {
+	power_led: led-1 {
+		label = "power";
+		gpios = <&gpio2 RK_PB5 GPIO_ACTIVE_HIGH>;
+		default-state = "on";
+		retain-state-suspended;
+		retain-state-shutdown;
+	};
+};
+
 &pinctrl {
 	btns {
 		btn_pins: btn-pins {
