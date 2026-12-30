@@ -21,7 +21,7 @@ sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
    <!-- Clock -->
    <view name="screen">
       <text name="clock">
-         <pos>0.62 0.0055</pos>
+         <pos>0.57 0.0055</pos>
          <size>0.2 0.1</size>
          <alignment>right</alignment>
          <verticalAlignment>center</verticalAlignment>
@@ -39,9 +39,11 @@ sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
 
    <!-- Shared by the home screen and the game list -->
    <view name="system,basic,detailed,video">
-      <batteryText name="battery" extra="true">
-         <pos>0.85 0.0138</pos>
-         <size>0.12 0.1</size>
+      <batteryText name="batteryLevel" extra="true">
+         <pos>0.895 0.0138</pos>
+         <!-- As wide as its text: placed by its right side -->
+         <origin>1 0</origin>
+         <size>0 0.1</size>
          <alignment>right</alignment>
          <verticalAlignment>center</verticalAlignment>
          <fontPath>${font}</fontPath>
@@ -49,6 +51,18 @@ sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
          <color>${white}</color>
          <zIndex>5</zIndex>
       </batteryText>
+      <!-- 40x20 at 640x480, the size of the images -->
+      <batteryIcon name="batteryIcon" extra="true">
+         <pos>0.9125 0.0354</pos>
+         <size>0.0625 0.04167</size>
+         <zIndex>5</zIndex>
+         <empty>./battery/empty.png</empty>
+         <at25>./battery/25.png</at25>
+         <at50>./battery/50.png</at50>
+         <at75>./battery/75.png</at75>
+         <full>./battery/full.png</full>
+         <incharge>./battery/charging.png</incharge>
+      </batteryIcon>
       <helpsystem name="help">
          <pos>0.005 0.917</pos>
          <textColor>${white}</textColor>
