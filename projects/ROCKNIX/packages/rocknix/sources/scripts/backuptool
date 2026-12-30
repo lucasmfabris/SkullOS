@@ -52,6 +52,8 @@ fi
 
 case "${1}" in
     "restore")
+        # Backups made before the system was renamed
+        [ -f "${BACKUPFILE}" ] || BACKUPFILE="${BACKUPFOLDER}/ROCKNIX_BACKUP.zip"
         unzip -o ${BACKUPFILE} -d /
     ;;
     "backup")

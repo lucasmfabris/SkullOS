@@ -136,6 +136,9 @@ MTADDONBUILD=no start_multithread_build image || die "Parallel build failure - s
 echo
 echo "Successful build, creating image..." >&2
 
+# Add the licence notices of the packages
+${SCRIPTS}/collect_licences || die "Could not collect the licence notices"
+
 # Create legacy sym links
 ln -sfn /var/media ${INSTALL}/media
 ln -sfn /usr/lib ${INSTALL}/lib

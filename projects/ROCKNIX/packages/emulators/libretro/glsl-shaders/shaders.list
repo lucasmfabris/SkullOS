@@ -1,0 +1,32 @@
+# Shaders installed in SkullOS: only files that state a licence allowing
+# redistribution. Most of the collection has no licence notice, so it is left out.
+#
+# preset | licence stated in the files | files
+crt/crt-1tap | CC0-1.0 | crt/crt-1tap.glslp crt/shaders/crt-Ntap/crt-1tap.glsl
+crt/crt-easymode | GPL | crt/crt-easymode.glslp crt/shaders/crt-easymode.glsl
+crt/crt-geom | GPL-2.0-or-later | crt/crt-geom.glslp crt/shaders/crt-geom.glsl
+crt/crt-hyllian-fast | MIT | crt/crt-hyllian-fast.glslp crt/shaders/hyllian/crt-hyllian-fast.glsl
+crt/crt-nobody | MIT | crt/crt-nobody.glslp crt/shaders/crt-nobody.glsl
+crt/crt-pi | GPL-2.0-or-later | crt/crt-pi.glslp crt/shaders/crt-pi.glsl
+crt/zfast-crt | GPL-2.0-or-later | crt/zfast-crt.glslp crt/shaders/zfast_crt.glsl
+handheld/dot | Public domain | handheld/dot.glslp handheld/shaders/dot.glsl
+handheld/gba-color | Public domain | handheld/gba-color.glslp handheld/shaders/color/gba-color.glsl
+handheld/gbc-color | Public domain | handheld/gbc-color.glslp handheld/shaders/color/gbc-color.glsl
+handheld/vba-color | Public domain | handheld/vba-color.glslp handheld/shaders/color/vba-color.glsl
+handheld/lcd1x | GPL-2.0-or-later | handheld/lcd1x.glslp handheld/shaders/lcd1x.glsl
+handheld/lcd3x | Public domain | handheld/lcd3x.glslp handheld/shaders/lcd3x.glsl
+handheld/retro-v2 | GPL-2.0-or-later | handheld/retro-v2.glslp handheld/shaders/retro-v2.glsl
+handheld/sameboy-lcd | MIT | handheld/sameboy-lcd.glslp handheld/shaders/sameboy-lcd.glsl
+handheld/zfast-lcd | GPL-2.0-or-later | handheld/zfast-lcd.glslp handheld/shaders/zfast_lcd.glsl
+interpolation/pixel_art_AA | GPL-2.0-or-later | interpolation/pixel_art_AA.glslp interpolation/shaders/pixel_art_AA.glsl
+interpolation/pixellate | ISC | interpolation/pixellate.glslp interpolation/shaders/pixellate.glsl
+interpolation/sharp-bilinear | Public domain | interpolation/sharp-bilinear.glslp interpolation/shaders/sharp-bilinear.glsl
+interpolation/sharp-bilinear-scanlines | Public domain | interpolation/sharp-bilinear-scanlines.glslp interpolation/shaders/sharp-bilinear-scanlines.glsl
+interpolation/sharp-bilinear-simple | Public domain | interpolation/sharp-bilinear-simple.glslp interpolation/shaders/sharp-bilinear-simple.glsl
+misc/image-adjustment | Public domain | misc/image-adjustment.glslp misc/shaders/image-adjustment.glsl
+sabr/sabr | GPL-2.0-or-later | sabr/sabr.glslp sabr/shaders/sabr-v3.0.glsl
+scalefx/scalefx | MIT | scalefx/scalefx.glslp scalefx/shaders/scalefx-pass0.glsl scalefx/shaders/scalefx-pass1.glsl scalefx/shaders/scalefx-pass2.glsl scalefx/shaders/scalefx-pass3.glsl scalefx/shaders/scalefx-pass4.glsl
+scanlines/res-independent-scanlines | Public domain | scanlines/res-independent-scanlines.glslp scanlines/shaders/res-independent-scanlines.glsl
+scanlines/scanline-fract | Public domain | scanlines/scanline-fract.glslp scanlines/shaders/scanline-fract.glsl
+scanlines/scanlines-sine-abs | Public domain | scanlines/scanlines-sine-abs.glslp scanlines/shaders/scanlines-sine-abs.glsl
+xbr/xbr-lv2 | MIT | xbr/xbr-lv2.glslp xbr/shaders/xbr-lv2.glsl

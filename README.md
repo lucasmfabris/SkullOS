@@ -9,15 +9,16 @@ built as a study and portfolio project.
 - Flash with balenaEtcher, copy BIOS and ROMs, play
 - Drop all ROMs in one folder or use your own folders
 
-Early development. No image has been built yet. Not distributed.
+Early development, tested on one R36S with display "panel 4".
 
 ## What is in this repository
 
 | Path | What it is |
 | --- | --- |
 | [`tools/rom-organiser/`](tools/rom-organiser/) | Python tool that detects which system each ROM belongs to, with automated tests |
-| [`tools/licence-audit/`](tools/licence-audit/) | Python tool that reports the licence of the 15 emulator packages in the RK3326 build |
+| [`tools/licence-audit/`](tools/licence-audit/) | Python tool that reports the licence of the emulator packages in the RK3326 build |
 | [`tools/licence-audit/LICENCES.md`](tools/licence-audit/LICENCES.md) | The licence report and the decision for each package |
+| [`SOURCES.md`](SOURCES.md) | How the source code of an image is provided |
 | [`REMOVALS.md`](REMOVALS.md) | Map of the ROCKNIX packages removed in SkullOS |
 | `projects/ROCKNIX/` | Device and package definitions inherited from ROCKNIX |
 
@@ -25,9 +26,22 @@ Early development. No image has been built yet. Not distributed.
 
 SkullOS is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution),
 which is itself a fork of JELOS. All credit to both teams.
-This project is not endorsed by ROCKNIX or JELOS.
+This project is not affiliated with or endorsed by ROCKNIX or JELOS: please report problems with SkullOS
+[here](https://github.com/lucasmfabris/SkullOS/issues), not to them.
+Some internal names, such as the boot partition and the scripts, still say ROCKNIX.
 See [README.ROCKNIX.md](README.ROCKNIX.md), [LICENSE.md](LICENSE.md) and the [licenses/](licenses/) folder for the original terms.
+
+- Interface font: rainyhearts, by Camellina ([100% free](https://www.dafont.com/rainyhearts.font))
+- Settings of the R36S display: [stolen/r.nix-distribution](https://github.com/stolen/r.nix-distribution/releases/tag/panel_overlays)
+- RetroArch assets and overlays: [libretro](https://github.com/libretro), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 ## Legal
 
-No BIOS files, ROMs or game images are included in this repository.
+No BIOS files, ROMs or game images are included in this repository or in the images.
+
+SkullOS is free of charge and may not be sold: some components, such as Snes9x, are licensed for non-commercial use only.
+Each component keeps its own licence. In an image, the licences are in `/usr/share/licenses`.
+Every published image comes with its source code, see [SOURCES.md](SOURCES.md).
+
+Game Boy, Super Nintendo and PlayStation are trademarks of their owners.
+SkullOS is not affiliated with Nintendo or Sony.

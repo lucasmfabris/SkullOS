@@ -8,13 +8,13 @@
   HARDENING_SUPPORT="no"
 
 # The name of the parent organization for updates
-  GIT_ORGANIZATION="ROCKNIX"
+  GIT_ORGANIZATION="lucasmfabris"
 
 # The name of the github project for updates
-  GIT_REPO="distribution"
+  GIT_REPO="SkullOS"
 
 # Name of the Distro to build (full name, without special characters)
-  DISTRONAME="ROCKNIX"
+  DISTRONAME="SkullOS"
 
 # Name of the OS to build (full name, lower case, without special characters)
   OSNAME="rocknix"
@@ -23,13 +23,13 @@
   DESCRIPTION="An Open Source firmware."
 
 # Distribution Home URL
-  HOME_URL="https://rocknix.org"
+  HOME_URL="https://github.com/lucasmfabris/SkullOS"
 
 # Documentation URL
-  WIKI_URL="https://rocknix.org"
+  WIKI_URL="https://github.com/lucasmfabris/SkullOS"
 
 # Where to report bugs
-  BUG_REPORT_URL="https://rocknix.org"
+  BUG_REPORT_URL="https://github.com/lucasmfabris/SkullOS/issues"
 
 # Root password to integrate in the target system
   ROOT_PASSWORD="rocknix"
@@ -93,7 +93,7 @@
   OPENVPN_SUPPORT="no"
 
 # build and install ZeroTier support (yes / no)
-  ZEROTIER_SUPPORT="yes"
+  ZEROTIER_SUPPORT="no"
 
 # build and install WireGuard support (yes / no)
   WIREGUARD_SUPPORT="yes"

@@ -139,8 +139,6 @@ makeinstall_target() {
     touch ${INSTALL}/usr/share/{common,glsl,slang}-shaders/.overlay
 
   mkdir -p ${INSTALL}/usr/share/libretro
-    # Copy achievment sounds
-    cp -a ${PKG_DIR}/sounds ${INSTALL}/usr/share/libretro
     # Copy achievements hooks script
     cp -a ${PKG_DIR}/scripts/call_achievements_hooks.sh ${INSTALL}/usr/share/libretro
 }

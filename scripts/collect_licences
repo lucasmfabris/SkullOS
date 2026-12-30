@@ -1,0 +1,60 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026-present SkullOS (https://github.com/lucasmfabris/SkullOS)
+
+# Copies the licence files of every package in the image to
+# /usr/share/licenses/<package>, and lists the packages with their licence and
+# source archive in /usr/share/licenses/PACKAGES.tsv.
+# Called by scripts/image after the packages are installed.
+
+. config/options ""
+
+DEST="${INSTALL}/usr/share/licenses"
+LIST="${DEST}/PACKAGES.tsv"
+
+# The 32-bit programs in the image come from a separate build
+BUILDS=("${BUILD}")
+BUILD_ARM="${BUILD_ROOT}/${BUILD_BASE}.${DISTRO}-${DEVICE:-${PROJECT}}.arm"
+[ "${BUILD_ARM}" != "${BUILD}" ] && [ -d "${BUILD_ARM}/image/.stamps" ] && BUILDS+=("${BUILD_ARM}")
+
+NAMES='.*/(un)?(licen[cs]es?|copying|copyrights?|notices?|whence|eula|end_user_licen[cs]e_agreement)([-._ ][^/]*)?'
+CODE='.*\.(c|cc|cpp|h|hpp|py|pl|js|ts|go|rs|java|cs|sh|in|am|cmake|po|qml|png|svg|ico|json|xml|ya?ml|toml)'
+
+copy_licences() { # source folder, destination folder
+  [ -d "${1}" ] || return 0
+  (
+    cd "${1}" || exit 1
+    # Skip the output folders of the build, which start with a dot
+    find . -regextype posix-extended -mindepth 1 -name '.*' -prune -o \
+      -type f \( -iregex "${NAMES}" -o -ipath '*/licenses/*' -o -ipath '*/licences/*' \) \
+      -not -iregex "${CODE}" -print0 |
+      while IFS= read -r -d '' file; do
+        mkdir -p "${2}/$(dirname "${file}")"
+        [ -e "${2}/${file}" ] || cp "${file}" "${2}/${file}"
+      done
+  )
+}
+
+mkdir -p "${DEST}"
+printf 'package\tversion\tlicence\tsite\tsource url\tsource file\n' >"${LIST}"
+
+for package in $(for dir in "${BUILDS[@]}"; do ls "${dir}/image/.stamps"; done | sort -u); do
+  (
+    source_package "${package}"
+    # Packages without a version only group others, or are part of this repository
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${PKG_NAME}" "${PKG_VERSION:--}" "${PKG_LICENSE:--}" \
+      "${PKG_SITE:--}" "${PKG_URL:--}" "${PKG_SOURCE_NAME:--}" >>"${LIST}"
+    [ -n "${PKG_URL}" ] || exit 0
+    for dir in "${BUILDS[@]}"; do
+      copy_licences "${dir}/build/${PKG_NAME}-${PKG_VERSION}" "${DEST}/${PKG_NAME}"
+    done
+    [ -d "${DEST}/${PKG_NAME}" ] || echo "No licence file found: ${PKG_NAME} (${PKG_LICENSE:-unknown})"
+  ) || die "Could not collect the licence of ${package}"
+done
+
+# Licence texts and notices of this repository
+mkdir -p "${DEST}/SkullOS"
+cp -r licenses "${DEST}/SkullOS/"
+cp LICENSE.md README.md SOURCES.md "${DEST}/SkullOS/"
+
+echo "Licences of $(($(wc -l <"${LIST}") - 1)) packages copied to ${DEST#"${INSTALL}"}"

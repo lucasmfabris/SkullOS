@@ -1,0 +1,140 @@
+Use the SkullOS name and remove ZeroTier, which is not part of the system
+
+diff --git a/es-app/src/ApiSystem.cpp b/es-app/src/ApiSystem.cpp
+index 2fe7cc2..d60661a 100644
+--- a/es-app/src/ApiSystem.cpp
++++ b/es-app/src/ApiSystem.cpp
+@@ -171,7 +171,7 @@ std::string ApiSystem::getVersion(bool extra)
+ 
+ std::string ApiSystem::getApplicationName()
+ {
+-	return "ROCKNIX";
++	return "SkullOS";
+ }
+ 
+ bool ApiSystem::setOverscan(bool enable) 
+diff --git a/es-app/src/EmulationStation.h b/es-app/src/EmulationStation.h
+index e460f06..580b0e3 100644
+--- a/es-app/src/EmulationStation.h
++++ b/es-app/src/EmulationStation.h
+@@ -21,7 +21,7 @@
+ #elif RETROBAT
+ #define SCREENSCRAPER_SOFTNAME			"Retrobat-Emulationstation"
+ #elif ROCKNIX
+-#define SCREENSCRAPER_SOFTNAME			"ROCKNIX-Emulationstation"
++#define SCREENSCRAPER_SOFTNAME			"SkullOS-Emulationstation"
+ #else
+ #define SCREENSCRAPER_SOFTNAME			"Emulationstation"
+ #endif
+diff --git a/es-app/src/guis/GuiMenu.cpp b/es-app/src/guis/GuiMenu.cpp
+index fa83ee6..d6aad4e 100644
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -326,7 +326,7 @@ void GuiMenu::openResetOptions()
+ 
+ 	s->addGroup(_("DATA MANAGEMENT"));
+ 	s->addEntry(_("BACKUP CONFIGURATIONS"), true, [window] {
+-	window->pushGui(new GuiMsgBox(window, _("WARNING THIS WILL RESTART EMULATIONSTATION!\n\nAFTER THE SCRIPT IS DONE REMEMBER TO COPY THE FILE /storage/roms/backup/ROCKNIX_BACKUP.zip TO SOME PLACE SAFE OR IT WILL BE DELETED ON NEXT REBOOT!\n\nBACKUP CURRENT CONFIG AND RESTART?"), _("YES"),
++	window->pushGui(new GuiMsgBox(window, _("WARNING THIS WILL RESTART EMULATIONSTATION!\n\nAFTER THE SCRIPT IS DONE REMEMBER TO COPY THE FILE /storage/roms/backup/SkullOS_BACKUP.zip TO SOME PLACE SAFE OR IT WILL BE DELETED ON NEXT REBOOT!\n\nBACKUP CURRENT CONFIG AND RESTART?"), _("YES"),
+ 		[] {
+ 		Utils::Platform::runSystemCommand("/usr/bin/run \"/usr/bin/backuptool backup\"", "", nullptr);
+ 		}, _("NO"), nullptr));
+@@ -2131,7 +2131,7 @@ void GuiMenu::openExtraSystemSettings()
+       auto rocknix_screenshot_enabled = std::make_shared<SwitchComponent>(mWindow);
+       bool rocknixscreenshotenabled = SystemConf::getInstance()->get("rocknix.screenshot.enabled") == "1";
+       rocknix_screenshot_enabled->setState(SystemConf::getInstance()->getBool("rocknix.screenshot.enabled"));
+-      s->addWithLabel(_("ENABLE ROCKNIX SCREENSHOT"), rocknix_screenshot_enabled);
++      s->addWithLabel(_("ENABLE SYSTEM SCREENSHOT"), rocknix_screenshot_enabled);
+       rocknix_screenshot_enabled->setOnChangedCallback([rocknix_screenshot_enabled] {
+               bool rocknixscreenshotenabled = rocknix_screenshot_enabled->getState();
+                      SystemConf::getInstance()->set("rocknix.screenshot.enabled", rocknixscreenshotenabled ? "1" : "0");
+@@ -6041,22 +6041,6 @@ void GuiMenu::openNetworkSettings(bool selectWifiEnable, bool selectAdhocEnable)
+ 		SystemConf::getInstance()->set("tailscale.up", tsEnabled ? "1" : "0");
+ 	});
+ 
+-
+-	auto zerotier = std::make_shared<SwitchComponent>(mWindow);
+-	bool ztUp = SystemConf::getInstance()->get("zerotier.up") == "1";
+-	zerotier->setState(ztUp);
+-	s->addWithLabel(_("ZeroTier One"), zerotier);
+-	zerotier->setOnChangedCallback([zerotier] {
+-		bool ztEnabled = zerotier->getState();
+-		if(ztEnabled) {
+-			Utils::Platform::runSystemCommand("systemctl start zerotier-one", "", nullptr);
+-			ztEnabled = IsZeroTierUp();
+-		} else {
+-			Utils::Platform::runSystemCommand("systemctl stop zerotier-one", "", nullptr);
+-		}
+-		SystemConf::getInstance()->set("zerotier.up", ztEnabled ? "1" : "0");
+-	});
+-
+ 	mWindow->pushGui(s);
+ }
+ 
+@@ -6079,15 +6063,6 @@ bool GuiMenu::IsTailscaleUp(Window* window) {
+   return !loggedOut;
+ }
+ 
+-bool GuiMenu::IsZeroTierUp(std::string* networkId) {
+-	bool running = false;
+-	ApiSystem::executeScriptLegacy("zerotier-cli -D/storage/.config/zerotier/ info", [networkId, &running](std::string line) {
+-		if (line.find("Error connecting to the ZeroTier") != std::string::npos ) running = false;
+-		else running = true;
+-	});
+-	return running;
+-}
+-
+ void GuiMenu::openQuitMenu()
+ {
+   GuiMenu::openQuitMenu_static(mWindow);
+diff --git a/es-app/src/guis/GuiMenu.h b/es-app/src/guis/GuiMenu.h
+index f3ea633..ec2c9d4 100644
+--- a/es-app/src/guis/GuiMenu.h
++++ b/es-app/src/guis/GuiMenu.h
+@@ -107,7 +107,6 @@ private:
+ 	static void loadSubsetSettings(const std::string themeName);
+ 
+ 	static bool IsTailscaleUp(Window* window);
+-	static bool IsZeroTierUp(std::string* networkId = nullptr);
+ 
+ public:
+ 	static std::vector<DecorationSetInfo> getDecorationsSets(SystemData* system = nullptr);
+diff --git a/es-app/src/main.cpp b/es-app/src/main.cpp
+index a1f3e90..ac3513c 100644
+--- a/es-app/src/main.cpp
++++ b/es-app/src/main.cpp
+@@ -665,7 +665,7 @@ int main(int argc, char* argv[])
+ 		f.close();
+ 
+ 		if (val == "1")
+-		window.pushGui(new GuiMsgBox(&window, "ROCKNIX IS FREE SOFTWARE.\n\n IF YOU PAID FOR ROCKNIX YOU HAVE BEEN SCAMMED.\n\n PLEASE REQUEST A REFUND FROM THE SELLER!", _("AGREE")));
++		window.pushGui(new GuiMsgBox(&window, "SKULLOS IS FREE SOFTWARE.\n\n IF YOU PAID FOR SKULLOS YOU HAVE BEEN SCAMMED.\n\n PLEASE REQUEST A REFUND FROM THE SELLER!", _("AGREE")));
+ 
+ 		std::remove(markerFile.c_str());
+ 	}
+diff --git a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+index 275d606..328f48a 100644
+--- a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
++++ b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+@@ -4197,8 +4197,8 @@ msgstr "ATIVAR PAINEL MANGOHUD"
+ msgid "ENABLE MERGED STORAGE"
+ msgstr "UNIR OS CARTÕES DE MEMÓRIA"
+ 
+-msgid "ENABLE ROCKNIX SCREENSHOT"
+-msgstr "ATIVAR CAPTURA DE TELA DO ROCKNIX"
++msgid "ENABLE SYSTEM SCREENSHOT"
++msgstr "ATIVAR CAPTURA DE TELA DO SISTEMA"
+ 
+ msgid "ENABLE SAMBA"
+ msgstr "ATIVAR SAMBA"
+@@ -4449,8 +4449,8 @@ msgstr "SERVIÇOS DE VPN"
+ msgid "WARNING THIS WILL REBOOT YOUR DEVICE!\n\nYOUR EXISTING CONFIGURATION WILL BE OVERWRITTEN!\n\nRESTORE FROM BACKUP AND RESTART?"
+ msgstr "ATENÇÃO: O CONSOLE VAI REINICIAR!\n\nSUA CONFIGURAÇÃO ATUAL SERÁ SUBSTITUÍDA!\n\nRESTAURAR O BACKUP E REINICIAR?"
+ 
+-msgid "WARNING THIS WILL RESTART EMULATIONSTATION!\n\nAFTER THE SCRIPT IS DONE REMEMBER TO COPY THE FILE /storage/roms/backup/ROCKNIX_BACKUP.zip TO SOME PLACE SAFE OR IT WILL BE DELETED ON NEXT REBOOT!\n\nBACKUP CURRENT CONFIG AND RESTART?"
+-msgstr "ATENÇÃO: O MENU VAI REINICIAR!\n\nDEPOIS, COPIE O ARQUIVO /storage/roms/backup/ROCKNIX_BACKUP.zip PARA UM LUGAR SEGURO, OU ELE SERÁ APAGADO NA PRÓXIMA REINICIALIZAÇÃO!\n\nFAZER BACKUP DA CONFIGURAÇÃO ATUAL E REINICIAR?"
++msgid "WARNING THIS WILL RESTART EMULATIONSTATION!\n\nAFTER THE SCRIPT IS DONE REMEMBER TO COPY THE FILE /storage/roms/backup/SkullOS_BACKUP.zip TO SOME PLACE SAFE OR IT WILL BE DELETED ON NEXT REBOOT!\n\nBACKUP CURRENT CONFIG AND RESTART?"
++msgstr "ATENÇÃO: O MENU VAI REINICIAR!\n\nDEPOIS, COPIE O ARQUIVO /storage/roms/backup/SkullOS_BACKUP.zip PARA UM LUGAR SEGURO, OU ELE SERÁ APAGADO NA PRÓXIMA REINICIALIZAÇÃO!\n\nFAZER BACKUP DA CONFIGURAÇÃO ATUAL E REINICIAR?"
+ 
+ msgid "WARNING: ALL CUSTOM RETROARCH OVERLAYS WILL BE REMOVED\n\nCUSTOM CORES, JOYSTICKS, CHEATS, ETC. NO BACKUP WILL BE CREATED!\n\nRESET RETROARCH OVERLAYS TO DEFAULT?"
+ msgstr "ATENÇÃO: TODOS OS EXTRAS PERSONALIZADOS DO RETROARCH SERÃO REMOVIDOS\n\nNÚCLEOS, CONTROLES, TRAPAÇAS ETC. NENHUM BACKUP SERÁ CRIADO!\n\nREDEFINIR OS EXTRAS DO RETROARCH PARA O PADRÃO?"

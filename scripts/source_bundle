@@ -1,0 +1,61 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026-present SkullOS (https://github.com/lucasmfabris/SkullOS)
+
+# Creates the source archive that must be published next to an image: this
+# repository at the commit of the image, and the source archives of its packages.
+#
+# Usage, after a build: scripts/source_bundle [device]
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+DEVICE="${1:-RK3326}"
+SYSTEM="build.ROCKNIX-${DEVICE}.aarch64/image/system"
+LIST="${SYSTEM}/usr/share/licenses/PACKAGES.tsv"
+SOURCES="${SOURCES_DIR:-sources}"
+# GitHub accepts release files of less than 2 GB
+PART_SIZE="${PART_SIZE:-1900M}"
+
+fail() {
+  echo "error: $*" >&2
+  exit 1
+}
+
+[ -f "${LIST}" ] || fail "${LIST} not found, build the image first"
+
+COMMIT="$(sed -n 's/^BUILD_ID="\(.*\)"$/\1/p' "${SYSTEM}/etc/os-release")"
+VERSION="$(cat "${SYSTEM}/etc/release")"
+NAME="SkullOS-${VERSION}-sources"
+
+[ "$(git rev-parse HEAD)" = "$(git rev-parse "${COMMIT}^{commit}")" ] ||
+  fail "the image was built from ${COMMIT}, not from the current commit"
+git diff --quiet HEAD || fail "there are changes that are not in a commit"
+
+WORK="$(mktemp -d "target/.sources.XXXXXX")"
+trap 'rm -rf "${WORK}"' EXIT
+mkdir -p "${WORK}/${NAME}/packages"
+
+git archive --format=tar.gz --prefix="SkullOS-${COMMIT}/" -o "${WORK}/${NAME}/SkullOS-${COMMIT}.tar.gz" HEAD
+cp "${LIST}" SOURCES.md "${WORK}/${NAME}/"
+
+missing=0
+while IFS=$'\t' read -r package _ _ _ url file; do
+  [ "${file}" = "-" ] && continue
+  if [ ! -e "${SOURCES}/${package}/${file}" ]; then
+    echo "missing: ${SOURCES}/${package}/${file} (${url})" >&2
+    missing=$((missing + 1))
+    continue
+  fi
+  mkdir -p "${WORK}/${NAME}/packages/${package}"
+  # Hard links avoid a second copy of several gigabytes
+  cp -rl "${SOURCES}/${package}/${file}" "${WORK}/${NAME}/packages/${package}/" 2>/dev/null ||
+    cp -r "${SOURCES}/${package}/${file}" "${WORK}/${NAME}/packages/${package}/"
+done < <(tail -n +2 "${LIST}")
+[ "${missing}" -eq 0 ] || fail "${missing} source archives are missing"
+
+rm -f "target/${NAME}.tar"*
+tar -C "${WORK}" -cf - "${NAME}" | split -b "${PART_SIZE}" -d -a 2 - "target/${NAME}.tar."
+(cd target && sha256sum "${NAME}.tar."* >"${NAME}.sha256")
+ls -lh "target/${NAME}"*

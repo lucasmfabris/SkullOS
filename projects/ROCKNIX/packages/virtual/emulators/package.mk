@@ -12,7 +12,7 @@ PKG_EMUS=""
 
 EMUS_32BIT=""
 
-PKG_RETROARCH="core-info libretro-database retroarch retroarch-assets retroarch-joypads retroarch-overlays retropie-shaders slang-shaders"
+PKG_RETROARCH="core-info libretro-database retroarch retroarch-assets retroarch-joypads retroarch-overlays glsl-shaders"
 
 LIBRETRO_CORES="gambatte-lr mgba-lr pcsx_rearmed-lr skyemu-lr snes9x-lr snes9x2005_plus-lr"
 
@@ -20,7 +20,6 @@ LIBRETRO_CORES="gambatte-lr mgba-lr pcsx_rearmed-lr skyemu-lr snes9x-lr snes9x20
 case "${DEVICE}" in
   H700|RK3326)
     [ "${ENABLE_32BIT}" == "true" ] && EMUS_32BIT="gpsp-lr pcsx_rearmed-lr"
-    PKG_DEPENDS_TARGET+=" common-shaders glsl-shaders"
     ;;
 esac
 

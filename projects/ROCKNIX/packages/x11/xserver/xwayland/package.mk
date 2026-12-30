@@ -32,7 +32,7 @@ PKG_MESON_OPTS_TARGET+=" -Dxvfb=false \
                        -Dxkb_output_dir="/var/cache/xkb" \
                        -Dvendor_name="ROCKNIX" \
                        -Dvendor_name_short="ROCKNIX" \
-                       -Dvendor_web="https://rocknix.org" \
+                       -Dvendor_web="https://github.com/lucasmfabris/SkullOS" \
                        -Dlisten_tcp=false \
                        -Dlisten_unix=true \
                        -Dlisten_local=false \

@@ -4,7 +4,7 @@
 PKG_NAME="libretro-database"
 PKG_VERSION="2fdd069d45883449cecf97deddd493492e77ff29"
 PKG_SHA256="cdf00f661a4dce08673e3f58b6a952165200e0d2177e0a9fcce5cd7dd3aba912"
-PKG_LICENSE=""
+PKG_LICENSE="CC-BY-SA-4.0"
 PKG_SITE="https://github.com/libretro/libretro-database"
 PKG_URL="${PKG_SITE}/archive/${PKG_VERSION}.tar.gz"
 PKG_DEPENDS_TARGET=""

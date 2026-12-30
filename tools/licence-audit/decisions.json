@@ -10,6 +10,7 @@
   "freej2me-lr": {"decision": "keep", "licence": "GPL-3.0", "reason": "Open source"},
   "genesis-plus-gx-lr": {"decision": "keep", "licence": "Non-commercial", "reason": "Allowed in a non-commercial project"},
   "genesis-plus-gx-wide-lr": {"decision": "keep", "licence": "Non-commercial", "reason": "Allowed in a non-commercial project"},
+  "glsl-shaders": {"decision": "keep", "licence": "GPL, MIT, ISC or public domain, set per file", "reason": "Only the files in shaders.list are installed; each one states its licence"},
   "libretro-database": {"decision": "keep", "licence": "CC-BY-SA-4.0", "reason": "Open licence, with credit"},
   "mame-lr": {"decision": "keep", "licence": "GPL-2.0", "reason": "Open source"},
   "mame2003-plus-lr": {"decision": "keep", "licence": "MAME (non-commercial)", "reason": "Allowed in a non-commercial project"},
@@ -24,10 +25,13 @@
   "pico-8": {"decision": "keep", "licence": "proprietary", "reason": "Only a launch script is included; the user adds their own copy"},
   "picodrive-lr": {"decision": "keep", "licence": "MAME (non-commercial)", "reason": "Allowed in a non-commercial project"},
   "portmaster": {"decision": "remove", "reason": "Not needed for emulation; see REMOVALS.md"},
-  "retropie-shaders": {"decision": "keep", "licence": "Mixed, set per file", "reason": "Allowed in a non-commercial project; keep the notices in each file"},
-  "slang-shaders": {"decision": "keep", "licence": "Mixed, set per file", "reason": "Allowed in a non-commercial project; keep the notices in each file"},
+  "retroarch-assets": {"decision": "keep", "licence": "CC-BY-4.0", "reason": "Open licence, with credit"},
+  "retroarch-overlays": {"decision": "keep", "licence": "CC-BY-4.0", "reason": "Open licence, with credit; the borders folder is left out because it shows game artwork"},
+  "retropie-shaders": {"decision": "remove", "licence": "Mixed, set per file", "reason": "Most files have no licence notice; replaced by the vetted list in glsl-shaders"},
+  "slang-shaders": {"decision": "remove", "licence": "Mixed, set per file", "reason": "Most files have no licence notice; replaced by the vetted list in glsl-shaders"},
   "snes9x-lr": {"decision": "keep", "licence": "Non-commercial", "reason": "Allowed in a non-commercial project"},
   "snes9x2002-lr": {"decision": "keep", "licence": "Non-commercial", "reason": "Allowed in a non-commercial project"},
+  "snes9x2005_plus-lr": {"decision": "keep", "licence": "Non-commercial", "reason": "Allowed in a non-commercial project"},
   "snes9x2010-lr": {"decision": "keep", "licence": "Non-commercial", "reason": "Allowed in a non-commercial project"},
   "supersnes9x-lr": {"decision": "keep", "licence": "Non-commercial", "reason": "Allowed in a non-commercial project"}
 }

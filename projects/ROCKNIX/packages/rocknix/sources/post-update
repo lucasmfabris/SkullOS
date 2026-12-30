@@ -37,10 +37,8 @@ rsync -a --delete ${EXCLUDE} /usr/config/system/ /storage/.config/system/
 rsync -a --ignore-existing /usr/config/game /storage/.config/
 rsync -a /usr/config/modules /storage/.config/
 
-if [ -f "/storage/.config/emulationstation/resources/logo.png" ]
-then
-  rm -f /storage/.config/emulationstation/resources/logo.png
-fi
+### Remove the images that are no longer part of the system
+rm -f /storage/.config/emulationstation/resources/{logo.png,splash_batocera.svg}
 
 echo "Sync modules..." >>${LOG}
 tocon "Update tool modules..."

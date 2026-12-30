@@ -53,10 +53,11 @@ makeinstall_target() {
 
   mkdir -p ${INSTALL}/usr/config/emulationstation
     cp -a ${PKG_DIR}/config/common/*.cfg ${INSTALL}/usr/config/emulationstation
-    rm -f ${INSTALL}/usr/config/emulationstation/resources/logo.png
 
   mkdir -p ${INSTALL}/usr/config/emulationstation/resources
     cp -a ${PKG_BUILD}/resources/* ${INSTALL}/usr/config/emulationstation/resources
+    # Batocera logos, not used by SkullOS
+    rm -f ${INSTALL}/usr/config/emulationstation/resources/{logo.png,splash_batocera.svg}
     rm -f ${INSTALL}/usr/config/emulationstation/resources/DroidSansFallbackFull.ttf
     ln -sf /usr/share/fonts/truetype/noto-cjk/NotoSansCJKsc-Regular.otf \
       ${INSTALL}/usr/config/emulationstation/resources/DroidSansFallbackFull.ttf

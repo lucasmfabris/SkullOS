@@ -107,9 +107,11 @@ makeinstall_target() {
   generate_custom_extlinux_conf_files
 
   # SkullOS targets the R36S: boot with its device tree instead of detecting the device.
-  # config/overlays/mipi-panel.dtbo is the overlay for its display (panel 4).
+  # sources/overlays/r36s-panel4.dts is the overlay for its display (panel 4).
   cp -av ${INSTALL}/usr/share/bootloader/extlinux/extlinux.conf{.r36s,} || exit 5
 
   find_dir_path config/stock && cp -av ${FOUND_PATH} "${INSTALL}/usr/share/bootloader/"
   find_dir_path config/overlays && cp -av ${FOUND_PATH} "${INSTALL}/usr/share/bootloader/"
+  ./scripts/dtc/dtc -I dts -O dtb -o "${INSTALL}/usr/share/bootloader/overlays/mipi-panel.dtbo" \
+    overlays/r36s-panel4.dts || exit 6
 }
