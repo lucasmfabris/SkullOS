@@ -1,0 +1,308 @@
+Add screen brightness and exit to the in-game menu
+
+Two more entries in the kiosk mode quick menu:
+
+- Screen brightness, changed with left and right in steps of 5%, never
+  below 5%. The backlight changes at once; the system's own brightness
+  script stores the value when the menu closes, so it stays after a reboot.
+  The entry is hidden on devices without a backlight.
+- Exit game, which closes the game the same way as the exit hotkey,
+  including the automatic save when it is enabled.
+
+diff --git a/menu/cbs/menu_cbs_get_value.c b/menu/cbs/menu_cbs_get_value.c
+index bee5e7b..7058980 100644
+--- a/menu/cbs/menu_cbs_get_value.c
++++ b/menu/cbs/menu_cbs_get_value.c
+@@ -2297,6 +2297,19 @@ static int menu_cbs_init_bind_get_string_representation_compare_label(
+    return 0;
+ }
+ 
++static size_t menu_action_setting_disp_set_label_backlight(
++      file_list_t* list,
++      unsigned *w, unsigned type, unsigned i,
++      const char *label,
++      char *s, size_t len,
++      const char *path,
++      char *s2, size_t len2)
++{
++   *w = 19;
++   strlcpy(s2, path, len2);
++   return snprintf(s, len, "< %d%% >", menu_backlight_get());
++}
++
+ static int menu_cbs_init_bind_get_string_representation_compare_type(
+       menu_file_list_cbs_t *cbs, unsigned type)
+ {
+@@ -2314,6 +2327,11 @@ static int menu_cbs_init_bind_get_string_representation_compare_type(
+    } info_range_list_t;
+ 
+    static const info_range_list_t info_list[] = {
++      {
++         MENU_SETTING_ACTION_BACKLIGHT,
++         MENU_SETTING_ACTION_BACKLIGHT,
++         menu_action_setting_disp_set_label_backlight
++      },
+ #ifdef HAVE_AUDIOMIXER
+       {
+          MENU_SETTINGS_AUDIO_MIXER_STREAM_BEGIN,
+diff --git a/menu/cbs/menu_cbs_left.c b/menu/cbs/menu_cbs_left.c
+index ce5d47f..f53491f 100644
+--- a/menu/cbs/menu_cbs_left.c
++++ b/menu/cbs/menu_cbs_left.c
+@@ -1365,6 +1365,13 @@ static int menu_cbs_init_bind_left_compare_label(menu_file_list_cbs_t *cbs,
+    return 0;
+ }
+ 
++static int action_left_backlight(unsigned type, const char *label,
++      bool wraparound)
++{
++   menu_backlight_step(-5);
++   return 0;
++}
++
+ static int menu_cbs_init_bind_left_compare_type(menu_file_list_cbs_t *cbs,
+       unsigned type, const char *menu_lbl, size_t menu_lbl_len)
+ {
+@@ -1488,6 +1495,9 @@ static int menu_cbs_init_bind_left_compare_type(menu_file_list_cbs_t *cbs,
+          case MENU_SETTING_ACTION_LOADSTATE:
+             BIND_ACTION_LEFT(cbs, action_left_state_slot);
+             break;
++         case MENU_SETTING_ACTION_BACKLIGHT:
++            BIND_ACTION_LEFT(cbs, action_left_backlight);
++            break;
+          case MENU_SETTING_ACTION_RECORDREPLAY:
+          case MENU_SETTING_ACTION_PLAYREPLAY:
+          case MENU_SETTING_ACTION_HALTREPLAY:
+diff --git a/menu/cbs/menu_cbs_ok.c b/menu/cbs/menu_cbs_ok.c
+index 08ce62b..e2b917d 100644
+--- a/menu/cbs/menu_cbs_ok.c
++++ b/menu/cbs/menu_cbs_ok.c
+@@ -8810,6 +8810,19 @@ static int action_ok_contentless_core_run(const char *path,
+    return 0;
+ }
+ 
++/* Left and right change the brightness; A has nothing to open */
++static int action_ok_backlight(const char *path,
++      const char *label, unsigned type, size_t idx, size_t entry_idx)
++{
++   return 0;
++}
++
++static int action_ok_exit_game(const char *path,
++      const char *label, unsigned type, size_t idx, size_t entry_idx)
++{
++   return generic_action_ok_command(CMD_EVENT_QUIT);
++}
++
+ /* Opens the list of existing save states over the running content */
+ static int action_ok_state_list(const char *path,
+       const char *label, unsigned type, size_t idx, size_t entry_idx)
+@@ -11091,6 +11104,12 @@ static int menu_cbs_init_bind_ok_compare_type(menu_file_list_cbs_t *cbs,
+          case MENU_SETTING_ACTION_STATE_LIST_DELETE:
+             BIND_ACTION_OK(cbs, action_ok_state_list);
+             break;
++         case MENU_SETTING_ACTION_BACKLIGHT:
++            BIND_ACTION_OK(cbs, action_ok_backlight);
++            break;
++         case MENU_SETTING_ACTION_EXIT_GAME:
++            BIND_ACTION_OK(cbs, action_ok_exit_game);
++            break;
+          default:
+             return -1;
+       }
+diff --git a/menu/cbs/menu_cbs_right.c b/menu/cbs/menu_cbs_right.c
+index b689896..f3082db 100644
+--- a/menu/cbs/menu_cbs_right.c
++++ b/menu/cbs/menu_cbs_right.c
+@@ -1227,6 +1227,13 @@ static int bind_right_generic(unsigned type, const char *label,
+    return menu_setting_set(type, MENU_ACTION_RIGHT, wraparound);
+ }
+ 
++static int action_right_backlight(unsigned type, const char *label,
++      bool wraparound)
++{
++   menu_backlight_step(5);
++   return 0;
++}
++
+ static int menu_cbs_init_bind_right_compare_type(menu_file_list_cbs_t *cbs,
+       unsigned type, const char *menu_lbl, size_t menu_lbl_len)
+ {
+@@ -1351,6 +1358,9 @@ static int menu_cbs_init_bind_right_compare_type(menu_file_list_cbs_t *cbs,
+          case MENU_SETTING_ACTION_LOADSTATE:
+             BIND_ACTION_RIGHT(cbs, action_right_state_slot);
+             break;
++         case MENU_SETTING_ACTION_BACKLIGHT:
++            BIND_ACTION_RIGHT(cbs, action_right_backlight);
++            break;
+          case MENU_SETTING_ACTION_RECORDREPLAY:
+          case MENU_SETTING_ACTION_PLAYREPLAY:
+          case MENU_SETTING_ACTION_HALTREPLAY:
+diff --git a/menu/menu_displaylist.c b/menu/menu_displaylist.c
+index c088a72..7dcfd4c 100644
+--- a/menu/menu_displaylist.c
++++ b/menu/menu_displaylist.c
+@@ -5157,6 +5157,24 @@ static int menu_displaylist_parse_load_content_settings(
+                MENU_SETTING_ACTION_CORE_DISK_OPTIONS, 0, 0, NULL))
+             count++;
+ 
++      if (settings->bools.kiosk_mode_enable)
++      {
++         if (menu_backlight_read() >= 0)
++            if (menu_entries_append(list,
++                  menu_state_list_text(MENU_STATE_LIST_TEXT_BACKLIGHT),
++                  "kiosk_backlight",
++                  MSG_UNKNOWN,
++                  MENU_SETTING_ACTION_BACKLIGHT, 0, 0, NULL))
++               count++;
++
++         if (menu_entries_append(list,
++               menu_state_list_text(MENU_STATE_LIST_TEXT_EXIT_GAME),
++               "kiosk_exit_game",
++               MSG_UNKNOWN,
++               MENU_SETTING_ACTION_EXIT_GAME, 0, 0, NULL))
++            count++;
++      }
++
+ #ifdef HAVE_SCREENSHOTS
+       if (settings->bools.quick_menu_show_take_screenshot)
+       {
+diff --git a/menu/menu_driver.c b/menu/menu_driver.c
+index 45c9923..680c24f 100644
+--- a/menu/menu_driver.c
++++ b/menu/menu_driver.c
+@@ -7464,6 +7464,77 @@ void retroarch_menu_running(void)
+ #endif
+ }
+ 
++#define MENU_BACKLIGHT_DIR  "/sys/class/backlight/backlight/"
++#define MENU_BACKLIGHT_MIN  5
++
++static int menu_backlight_percent  = -1;
++static bool menu_backlight_changed = false;
++
++static int menu_backlight_read_file(const char *path)
++{
++   char *buf   = NULL;
++   int64_t len = 0;
++   int value   = -1;
++   if (filestream_read_file(path, (void**)&buf, &len) && buf && len > 0)
++      value    = (int)strtol(buf, NULL, 10);
++   free(buf);
++   return value;
++}
++
++int menu_backlight_read(void)
++{
++   int max   = menu_backlight_read_file(MENU_BACKLIGHT_DIR "max_brightness");
++   int value = menu_backlight_read_file(MENU_BACKLIGHT_DIR "brightness");
++   menu_backlight_percent = (max > 0 && value >= 0)
++         ? (value * 100 + max / 2) / max : -1;
++   return menu_backlight_percent;
++}
++
++int menu_backlight_get(void)
++{
++   return menu_backlight_percent;
++}
++
++void menu_backlight_step(int step)
++{
++   char value[16];
++   int max     = menu_backlight_read_file(MENU_BACKLIGHT_DIR "max_brightness");
++   /* Read again: the brightness hotkeys work inside the menu too */
++   int percent = menu_backlight_read();
++
++   if (percent < 0)
++      return;
++
++   percent += step;
++   if (percent < MENU_BACKLIGHT_MIN)
++      percent = MENU_BACKLIGHT_MIN;
++   else if (percent > 100)
++      percent = 100;
++
++   snprintf(value, sizeof(value), "%d\n", percent * max / 100);
++   if (filestream_write_file(MENU_BACKLIGHT_DIR "brightness",
++            value, strlen(value)))
++   {
++      menu_backlight_percent = percent;
++      menu_backlight_changed = true;
++   }
++}
++
++/* The system script owns the setting that is applied at the next start */
++static void menu_backlight_store(void)
++{
++   char cmd[64];
++   if (!menu_backlight_changed)
++      return;
++   menu_backlight_changed = false;
++   if (menu_backlight_read() < 0)
++      return;
++   snprintf(cmd, sizeof(cmd), "brightness set %d >/dev/null 2>&1 &",
++         menu_backlight_percent);
++   if (system(cmd) != 0)
++      RARCH_WARN("[Menu] Could not store the screen brightness.\n");
++}
++
+ void retroarch_menu_running_finished(bool quit)
+ {
+    runloop_state_t *runloop_st     = runloop_state_get_ptr();
+@@ -7473,6 +7544,8 @@ void retroarch_menu_running_finished(bool quit)
+    menu_handle_t *menu             = menu_st->driver_data;
+    menu_input_t *menu_input        = &menu_st->input_state;
+ 
++   menu_backlight_store();
++
+    /* Only allow toggling menu off with a proper core */
+    if (runloop_st->current_core_type == CORE_TYPE_DUMMY && !quit)
+       return;
+@@ -9648,6 +9721,10 @@ const char *menu_state_list_text(enum menu_state_list_text id)
+                    : "Delete %d? A yes, B no";
+       case MENU_STATE_LIST_TEXT_EMPTY:
+          return pt ? "Nenhum jogo salvo" : "No saved games";
++      case MENU_STATE_LIST_TEXT_BACKLIGHT:
++         return pt ? "Brilho da tela" : "Screen Brightness";
++      case MENU_STATE_LIST_TEXT_EXIT_GAME:
++         return pt ? "Sair do jogo" : "Exit Game";
+    }
+    return "";
+ }
+diff --git a/menu/menu_driver.h b/menu/menu_driver.h
+index f0952f2..58b3f39 100644
+--- a/menu/menu_driver.h
++++ b/menu/menu_driver.h
+@@ -327,6 +327,8 @@ enum menu_settings_type
+    MENU_SETTING_ACTION_STATE_SLOT_RUN,
+    MENU_SETTING_ACTION_STATE_LIST_LOAD,
+    MENU_SETTING_ACTION_STATE_LIST_DELETE,
++   MENU_SETTING_ACTION_BACKLIGHT,
++   MENU_SETTING_ACTION_EXIT_GAME,
+ 
+    MENU_SETTINGS_LAST
+ };
+@@ -513,12 +515,21 @@ enum menu_state_list_text
+    MENU_STATE_LIST_TEXT_SLOT,
+    MENU_STATE_LIST_TEXT_CONFIRM_AUTO,
+    MENU_STATE_LIST_TEXT_CONFIRM_SLOT,
+-   MENU_STATE_LIST_TEXT_EMPTY
++   MENU_STATE_LIST_TEXT_EMPTY,
++   MENU_STATE_LIST_TEXT_BACKLIGHT,
++   MENU_STATE_LIST_TEXT_EXIT_GAME
+ };
+ 
+-/* Wording of the list of existing save states */
++/* Wording of the entries added to the quick menu in kiosk mode */
+ const char *menu_state_list_text(enum menu_state_list_text id);
+ 
++/* Screen backlight, in percent. Reading returns -1 without a backlight.
++ * A change shows at once; it is stored in the system settings when the
++ * menu closes. */
++int menu_backlight_read(void);
++int menu_backlight_get(void);
++void menu_backlight_step(int step);
++
+ struct menu_state
+ {
+    /* Timers */
