@@ -1,0 +1,97 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Colour of the two RGB rings around the sticks. The interface stores the choice
+# in led.color. "custom" shows the values of the sliders for each stick, stored in
+# analogsticks.led as: brightness, right red green blue, left red green blue.
+
+# Minimal OS variable loading for performance
+. /etc/profile.d/001-functions
+
+LEDS="${LED_PATH:-/sys/class/leds}"
+STICKS="${STICKS_COMMAND:-/usr/bin/analog_sticks_ledcontrol}"
+DEFAULT="red"
+DEFAULT_BRIGHTNESS=128
+
+COLORS="red orange yellow green cyan blue purple pink white"
+
+rgb() {
+  case ${1} in
+    red)    echo "255 0 0" ;;
+    orange) echo "255 70 0" ;;
+    yellow) echo "255 170 0" ;;
+    green)  echo "0 255 0" ;;
+    cyan)   echo "0 255 255" ;;
+    blue)   echo "0 0 255" ;;
+    purple) echo "130 0 255" ;;
+    pink)   echo "255 0 110" ;;
+    white)  echo "255 255 255" ;;
+  esac
+}
+
+power_led() {
+  echo "${1}" >"${LEDS}/green:power/brightness"
+}
+
+sticks() {
+  local enable="${LEDS}/rgb:kbd_backlight/brightness"
+  # The controller of the rings needs a moment after it gets power
+  if [ -e "${enable}" ] && [ "$(<"${enable}")" = "0" ]; then
+    echo 1 >"${enable}"
+    sleep 0.2
+  fi
+  ${STICKS} "$@"
+}
+
+show() {
+  local saved color
+  read -r -a saved <<<"$(get_setting analogsticks.led)"
+  power_led 1
+
+  case ${1} in
+    off)
+      sticks 0 0 0 0 0 0 0
+      return
+    ;;
+    custom)
+      if [ "${#saved[@]}" -eq 7 ]; then
+        sticks "${saved[@]}"
+        return
+      fi
+    ;;
+  esac
+
+  # The brightness slider also applies to the colours in the list
+  local brightness="${saved[0]:-0}"
+  [ "${brightness}" -gt 0 ] 2>/dev/null || brightness="${DEFAULT_BRIGHTNESS}"
+
+  color="$(rgb "${1}")"
+  [ -n "${color}" ] || color="$(rgb "${DEFAULT}")"
+  sticks ${brightness} ${color} ${color}
+}
+
+case ${1} in
+  poweroff)
+    # Sleep, shutdown and the dark half of a low battery blink
+    sticks 0 0 0 0 0 0 0
+    power_led 0
+  ;;
+  list)
+    printf '%s\n' ${COLORS} custom off
+  ;;
+  default)
+    show "${DEFAULT}"
+  ;;
+  "")
+    # Start of the powerstate service and resume from sleep
+    COLOR="$(get_setting led.color)"
+    show "${COLOR:-${DEFAULT}}"
+    [ -n "${COLOR}" ] || set_setting led.color "${DEFAULT}"
+  ;;
+  charging|discharging|brightness)
+  ;;
+  *)
+    # Not stored here: a low battery blink also uses this
+    show "${1}"
+  ;;
+esac

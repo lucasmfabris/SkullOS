@@ -1,0 +1,219 @@
+Add the Wi-Fi login to the system settings, and a custom LED colour
+
+- System settings: the list of networks, on consoles with Wi-Fi. Opening it
+  switches the radio on, and after a login the console connects again on the
+  next start. The other network options stay in the extra settings.
+- The sliders of the stick LEDs select the "custom" colour, on devices whose
+  colour option has it.
+- On-screen keyboard: the words of the last row fit in Portuguese.
+
+diff --git a/es-app/src/ApiSystem.cpp b/es-app/src/ApiSystem.cpp
+index d60661a..4d0e168 100644
+--- a/es-app/src/ApiSystem.cpp
++++ b/es-app/src/ApiSystem.cpp
+@@ -605,6 +605,18 @@ std::string ApiSystem::getIpAddress()
+ 	return result;
+ }
+ 
++bool ApiSystem::hasWifiDevice()
++{
++	// Present also while the radio is off. It can appear after the interface has
++	// started, so do not use Utils::FileSystem::exists, which remembers its answer.
++	return std::ifstream("/sys/class/net/wlan0/address").good();
++}
++
++bool ApiSystem::enableWifiRadio()
++{
++	return executeScript("wifictl enable");
++}
++
+ bool ApiSystem::isWifiAPModeSupported()
+ {
+ 	LOG(LogDebug) << "ApiSystem::isWifiAPModeSupported";
+diff --git a/es-app/src/ApiSystem.h b/es-app/src/ApiSystem.h
+index cdc6641..f857c10 100644
+--- a/es-app/src/ApiSystem.h
++++ b/es-app/src/ApiSystem.h
+@@ -252,6 +252,8 @@ public:
+ 
+ 	virtual std::vector<std::string> getIpAddresses();
+ 	virtual std::string getIpAddress();
++	virtual bool hasWifiDevice();
++	virtual bool enableWifiRadio();
+ 	virtual bool isWifiAPModeSupported();
+ 	virtual std::vector<std::string> getSavedWifiNetworks();
+ 	virtual bool forgetWifiNetwork(const std::string& ssid);
+diff --git a/es-app/src/guis/GuiAnalogSticksLedControls.cpp b/es-app/src/guis/GuiAnalogSticksLedControls.cpp
+index cc8a980..9d1f56d 100644
+--- a/es-app/src/guis/GuiAnalogSticksLedControls.cpp
++++ b/es-app/src/guis/GuiAnalogSticksLedControls.cpp
+@@ -4,6 +4,8 @@
+ #include <cstdio>
+ #include "components/SliderComponent.h"
+ #include "SystemConf.h"
++#include "ApiSystem.h"
++#include <algorithm>
+ #include "utils/Platform.h"
+ #include "utils/StringUtil.h"
+ 
+@@ -59,7 +61,11 @@ GuiAnalogSticksLedControls::GuiAnalogSticksLedControls(Window* window) : GuiSett
+ 
+ 	const std::string analogSticksLedScript = "/usr/bin/analog_sticks_ledcontrol";
+ 
+-	auto applyChanges = [analogSticksLedScript, brightness,
++	// Where the colour option also sets these LEDs, the sliders are its "custom" colour
++	auto colors = ApiSystem::getInstance()->getAvailableColors();
++	const bool hasCustomColor = std::find(colors.cbegin(), colors.cend(), "custom") != colors.cend();
++
++	auto applyChanges = [analogSticksLedScript, hasCustomColor, brightness,
+ 		left_red, left_green, left_blue, right_red, right_green, right_blue]()
+ 	{
+ 		char buffer[128];
+@@ -76,6 +82,8 @@ GuiAnalogSticksLedControls::GuiAnalogSticksLedControls(Window* window) : GuiSett
+ 
+ 		Utils::Platform::runSystemCommand(analogSticksLedScript + " " + buffer, "", nullptr);
+ 		SystemConf::getInstance()->set("analogsticks.led", buffer);
++		if (hasCustomColor)
++			SystemConf::getInstance()->set("led.color", "custom");
+ 	};
+ 
+ 	brightness->setOnValueChanged([applyChanges](const float&)  { applyChanges(); });
+diff --git a/es-app/src/guis/GuiMenu.cpp b/es-app/src/guis/GuiMenu.cpp
+index d6aad4e..bffb7e5 100644
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -1683,6 +1683,10 @@ void GuiMenu::openSystemSettings()
+ 		}		
+ 	});
+ 
++	// Only the network login, and only on a console with Wi-Fi. The rest is in the extra settings.
++	if (ApiSystem::getInstance()->hasWifiDevice() && !SystemConf::getInstance()->getBool("wifi.adhoc.enabled"))
++		s->addEntry(_("WI-FI NETWORKS"), true, [window] { window->pushGui(new GuiWifi(window, _("WI-FI NETWORKS"))); });
++
+ 	// Timezone
+ #if defined(ROCKNIX)
+ 	auto tzChoices = std::make_shared<OptionListComponent<std::string> >(mWindow, _("SELECT YOUR TIME ZONE"), false);
+@@ -1854,6 +1858,11 @@ void GuiMenu::openSystemSettings()
+ 		PowerSaver::updateTimeouts();
+ 	});
+ 
++#if 0
++	// The names come from a script. This lets the translation tools find them.
++	_("orange"); _("pink"); _("custom");
++#endif
++
+ 	if (Utils::Platform::GetEnv("DEVICE_LED_CONTROL") == "true"){
+ 		// Provides LED management
+ 		auto optionsColors = std::make_shared<OptionListComponent<std::string> >(mWindow, _("LED COLOR"), false);
+diff --git a/es-app/src/guis/GuiWifi.cpp b/es-app/src/guis/GuiWifi.cpp
+index 9dab953..b5abd5a 100644
+--- a/es-app/src/guis/GuiWifi.cpp
++++ b/es-app/src/guis/GuiWifi.cpp
+@@ -109,6 +109,8 @@ void GuiWifi::connectNetwork(const std::string& ssid, bool isSaved)
+ 				if (success) {
+ 					SystemConf::getInstance()->set("wifi.ssid", ssid);
+ 					SystemConf::getInstance()->set("wifi.key", "");
++					// Connect again on the next start
++					SystemConf::getInstance()->setBool("wifi.enabled", true);
+ 					SystemConf::getInstance()->saveSystemConf();
+ 					window->pushGui(new GuiMsgBox(window, _("CONNECTED SUCCESSFULLY"), _("OK"), [this] {
+ 						this->load(ApiSystem::getInstance()->getWifiNetworks());
+@@ -136,6 +138,9 @@ void GuiWifi::connectNetwork(const std::string& ssid, bool isSaved)
+ 				},
+ 				[this, window, ssid](bool success) {
+ 					if (success) {
++						// Connect again on the next start
++						SystemConf::getInstance()->setBool("wifi.enabled", true);
++						SystemConf::getInstance()->saveSystemConf();
+ 						window->pushGui(new GuiMsgBox(window, _("CONNECTED SUCCESSFULLY"), _("OK"), [this] {
+ 							this->load(ApiSystem::getInstance()->getWifiNetworks());
+ 						}));
+@@ -196,6 +201,7 @@ void GuiWifi::onRefresh()
+ 		[this, window](auto gui)
+ 		{
+ 			mWaitingLoad = true;
++			ApiSystem::getInstance()->enableWifiRadio();
+ 			return ApiSystem::getInstance()->getWifiNetworks(true);
+ 		},
+ 		[this, window](std::vector<std::string> ssids)
+diff --git a/es-core/src/guis/GuiTextEditPopupKeyboard.cpp b/es-core/src/guis/GuiTextEditPopupKeyboard.cpp
+index 79189ce..8ff8015 100644
+--- a/es-core/src/guis/GuiTextEditPopupKeyboard.cpp
++++ b/es-core/src/guis/GuiTextEditPopupKeyboard.cpp
+@@ -36,10 +36,10 @@ std::vector<std::vector<const char*>> kbUs {
+ 	{ "€", "", "", "", "", "", "", "", "", "", "", "ALT", "-colspan-" },
+ 	{ "€", "", "", "", "", "", "", "", "", "", "", "ALT", "-colspan-" },
+ 
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" },
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" },
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" },
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" }
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" },
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" },
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" },
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" }
+ };
+ 
+ std::vector<std::vector<const char*>> kbFr {
+@@ -63,10 +63,10 @@ std::vector<std::vector<const char*>> kbFr {
+ 	{ "€", "[", "]", "{", "}", "", "", "", "", "", "", "ALT", "-colspan-" },
+ 	{ "€", "[", "]", "{", "}", "", "", "", "", "", "", "ALT", "-colspan-" },
+ 
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" },
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" },
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" },
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" }
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" },
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" },
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" },
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" }
+ };
+ 
+ std::vector<std::vector<const char*>> kbKr{
+@@ -90,10 +90,10 @@ std::vector<std::vector<const char*>> kbKr{
+ 	{ "z", "x", "c", "v", "b", "n", "m", ",", ".", "/", "`", "ALT", "-colspan-" },
+ 	{ "Z", "X", "C", "V", "B", "N", "M", "<", ">", "?", "~", "ALT", "-colspan-" },
+ 
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" },
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" },
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" },
+-	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "RESET", "-colspan-", "CANCEL", "-colspan-" }
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" },
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" },
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" },
++	{ "SHIFT", "-colspan-", "SPACE", "-colspan-", "-colspan-", "-colspan-", "-colspan-", "CLEAR", "-colspan-", "-colspan-", "CANCEL", "-colspan-", "-colspan-" }
+ };
+ 
+ GuiTextEditPopupKeyboard::GuiTextEditPopupKeyboard(Window* window, const std::string& title, const std::string& initValue,
+@@ -451,7 +451,7 @@ std::vector<HelpPrompt> GuiTextEditPopupKeyboard::getHelpPrompts()
+ 	std::vector<HelpPrompt> prompts = mGrid.getHelpPrompts();
+ 
+ 	if (mOkCallback != nullptr)
+-		prompts.push_back(HelpPrompt("x", _("RESET")));
++		prompts.push_back(HelpPrompt("x", _("CLEAR")));
+ 
+ 	prompts.push_back(HelpPrompt("y", _("SHIFT")));
+ 	prompts.push_back(HelpPrompt("start", _("OK")));
+@@ -488,7 +488,7 @@ std::shared_ptr<ButtonComponent> GuiTextEditPopupKeyboard::makeButton(const std:
+ 			mText->startEditing(); mText->textInput(" "); mText->stopEditing();
+ 			return;
+ 		}
+-		else if (key == _("RESET"))
++		else if (key == _("CLEAR"))
+ 		{
+ 			mOkCallback(""); 
+ 			delete this;
+diff --git a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+index 328f48a..3c5f804 100644
+--- a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
++++ b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+@@ -4828,3 +4828,9 @@ msgstr "laranja"
+ 
+ msgid "pink"
+ msgstr "rosa"
++
++msgid "custom"
++msgstr "personalizado"
++
++msgid "CLEAR"
++msgstr "LIMPAR"

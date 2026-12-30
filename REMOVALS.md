@@ -44,7 +44,7 @@ SkullOS emulates five systems. Everything else was removed from the build.
 | ZeroTier | Its licence (BSL) limits how it may be used |
 | ROCKNIX updates and statistics | They would install ROCKNIX over SkullOS, and send data to the ROCKNIX servers |
 | Sounds, borders, logos, shaders | Copyrighted material, or no licence that allows redistribution |
-| Extra firmware | No licence was found for these files. Bluetooth adapters with the RTL8723DS, RTL8723FU and RTL8852BS chips stop working; the R36S does not have them |
+| Extra firmware | No licence was found for these files. Bluetooth adapters with the RTL8723DS, RTL8723FU and RTL8852BS chips stop working; the R36S and the RG40XX H do not have them |
 
 The full licence report is in [`tools/licence-audit/LICENCES.md`](tools/licence-audit/LICENCES.md).
 

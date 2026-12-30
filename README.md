@@ -1,7 +1,7 @@
 # SkullOS
 
-A lightweight, emulation-only operating system for the R36S handheld (RK3326),
-built as a study and portfolio project.
+A lightweight, emulation-only operating system for the R36S (RK3326) and the
+Anbernic RG40XX H (H700) handhelds, built as a study and portfolio project.
 
 ## Goals
 
@@ -10,6 +10,7 @@ built as a study and portfolio project.
 - Drop all ROMs in one folder or use your own folders
 
 Early development, tested on one R36S with display "panel 4".
+The RG40XX H version has not been tested on the device yet.
 
 ## What is in this repository
 
