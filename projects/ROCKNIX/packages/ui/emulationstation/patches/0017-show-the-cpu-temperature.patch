@@ -1,0 +1,313 @@
+Show the CPU temperature
+
+A new theme element, cpuTemperature, shows a text such as "CPU 45" and a degree
+sign. The value comes from the first cpu sensor in /sys/class/thermal, read every
+five seconds. The text is hidden when there is no such sensor.
+
+diff --git a/es-app/src/NetworkThread.cpp b/es-app/src/NetworkThread.cpp
+index 98d6205..3befb9c 100644
+--- a/es-app/src/NetworkThread.cpp
++++ b/es-app/src/NetworkThread.cpp
+@@ -8,6 +8,7 @@
+ #include <SDL.h>
+ 
+ #include "watchers/BatteryLevelWatcher.h"
++#include "watchers/CpuTemperatureWatcher.h"
+ #include "watchers/NetworkStateWatcher.h"
+ #include "RetroAchievements.h"
+ 
+@@ -17,6 +18,7 @@ NetworkThread::NetworkThread(Window* window) : mWindow(window)
+ 
+ 	mgr->RegisterComponent(&mCheckCheevosTokenComponent);
+ 	mgr->RegisterComponent(new BatteryLevelWatcher());
++	mgr->RegisterComponent(new CpuTemperatureWatcher());
+ 	mgr->RegisterComponent(new NetworkStateWatcher());
+ 
+ 	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::UPGRADE))
+diff --git a/es-core/CMakeLists.txt b/es-core/CMakeLists.txt
+index fd9c8f4..1a5aa6c 100644
+--- a/es-core/CMakeLists.txt
++++ b/es-core/CMakeLists.txt
+@@ -49,6 +49,7 @@ set(CORE_HEADERS
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/components/AsyncNotificationComponent.h
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/BatteryIndicatorComponent.h	
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/BatteryIconComponent.h	
++	${CMAKE_CURRENT_SOURCE_DIR}/src/components/CpuTemperatureComponent.h
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/BatteryTextComponent.h
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/NetworkIconComponent.h	
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/PostProcessShaderComponent.h
+@@ -135,6 +136,7 @@ set(CORE_HEADERS
+ 
+ 	# Watchers
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/watchers/WatchersManager.h
++	${CMAKE_CURRENT_SOURCE_DIR}/src/watchers/CpuTemperatureWatcher.h
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/watchers/BatteryLevelWatcher.h
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/watchers/NetworkStateWatcher.h
+ )
+@@ -183,6 +185,7 @@ set(CORE_SOURCES
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/AsyncNotificationComponent.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/BatteryIndicatorComponent.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/BatteryIconComponent.cpp
++	${CMAKE_CURRENT_SOURCE_DIR}/src/components/CpuTemperatureComponent.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/BatteryTextComponent.cpp		
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/NetworkIconComponent.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/components/PostProcessShaderComponent.cpp
+@@ -264,6 +267,7 @@ set(CORE_SOURCES
+ 
+ 	# Watchers
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/watchers/WatchersManager.cpp
++	${CMAKE_CURRENT_SOURCE_DIR}/src/watchers/CpuTemperatureWatcher.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/watchers/BatteryLevelWatcher.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/src/watchers/NetworkStateWatcher.cpp
+ )
+diff --git a/es-core/src/ThemeData.cpp b/es-core/src/ThemeData.cpp
+index b25a92a..e116e99 100644
+--- a/es-core/src/ThemeData.cpp
++++ b/es-core/src/ThemeData.cpp
+@@ -10,6 +10,7 @@
+ #include "components/NetworkIconComponent.h"
+ #include "components/BatteryIconComponent.h"
+ #include "components/BatteryTextComponent.h"
++#include "components/CpuTemperatureComponent.h"
+ #include "components/WebImageComponent.h"
+ #include "components/RatingComponent.h"
+ #include "components/RectangleComponent.h"
+@@ -32,11 +33,12 @@ std::set<std::string> ThemeData::sSupportedItemTemplate { "imagegrid", "carousel
+ std::set<std::string> ThemeData::sSupportedViews        { "system", "basic", "detailed", "grid", "video", "gamecarousel", "menu", "screen", "splash" };
+ std::set<std::string> ThemeData::sSupportedFeatures     { "video", "carousel", "gamecarousel", "z-index", "visible", "manufacturer" };
+ 
+-static std::set<std::string> _autoExtraTypes            { "stackpanel", "container", "screenshader", "clock", "networkIcon", "webimage", "batteryText", "batteryIcon", "rectangle" };
++static std::set<std::string> _autoExtraTypes            { "stackpanel", "container", "screenshader", "clock", "networkIcon", "webimage", "batteryText", "batteryIcon", "cpuTemperature", "rectangle" };
+ 
+ std::map<std::string, std::string> ThemeData::sBaseClasses {	
+ 	{ "clock", "text" },
+ 	{ "batteryText", "text" },
++	{ "cpuTemperature", "text" },
+ 	{ "batteryIcon", "image" },
+ 	{ "networkIcon", "image" },
+ 	{ "webimage", "image" }
+@@ -223,6 +225,8 @@ std::map<std::string, std::map<std::string, ThemeData::ElementPropertyType>> The
+ 
+ 	{ "batteryText", {} }, // Inherits text	
+ 
++	{ "cpuTemperature", {} }, // Inherits text
++
+ 	{ "batteryIcon", { // Inherits image
+ 		{ "incharge", PATH },
+ 		{ "full", PATH },
+@@ -2299,6 +2303,8 @@ GuiComponent* ThemeData::createExtraComponent(Window* window, const ThemeElement
+ 		comp = new BatteryIconComponent(window);
+ 	else if (elem.type == "batteryText")
+ 		comp = new BatteryTextComponent(window);
++	else if (elem.type == "cpuTemperature")
++		comp = new CpuTemperatureComponent(window);
+ 	else if (elem.type == "webimage")
+ 		comp = new WebImageComponent(window);
+ 	else if (elem.type == "rating")
+diff --git a/es-core/src/components/CpuTemperatureComponent.cpp b/es-core/src/components/CpuTemperatureComponent.cpp
+new file mode 100644
+index 0000000..9a3d83d
+--- /dev/null
++++ b/es-core/src/components/CpuTemperatureComponent.cpp
+@@ -0,0 +1,66 @@
++#include "components/CpuTemperatureComponent.h"
++#include "watchers/CpuTemperatureWatcher.h"
++#include "renderers/Renderer.h"
++#include "resources/Font.h"
++#include <algorithm>
++#include <cmath>
++
++CpuTemperatureComponent::CpuTemperatureComponent(Window* window) : TextComponent(window), mTemperature(0), mShownTemperature(-1)
++{
++	WatchersManager::getInstance()->RegisterNotify(this);
++
++	CpuTemperatureWatcher* watcher = WatchersManager::GetComponent<CpuTemperatureWatcher>();
++	if (watcher != nullptr)
++		mTemperature = watcher->getTemperature();
++}
++
++CpuTemperatureComponent::~CpuTemperatureComponent()
++{
++	WatchersManager::getInstance()->UnregisterNotify(this);
++}
++
++void CpuTemperatureComponent::OnWatcherChanged(IWatcher* component)
++{
++	CpuTemperatureWatcher* watcher = dynamic_cast<CpuTemperatureWatcher*>(component);
++	if (watcher != nullptr)
++		mTemperature = watcher->getTemperature();
++}
++
++void CpuTemperatureComponent::update(int deltaTime)
++{
++	TextComponent::update(deltaTime);
++
++	int temperature = mTemperature;
++	if (temperature == mShownTemperature)
++		return;
++
++	mShownTemperature = temperature;
++
++	setVisible(temperature > 0);
++	setText(temperature > 0 ? "CPU " + std::to_string(temperature) : "");
++}
++
++void CpuTemperatureComponent::render(const Transform4x4f& parentTrans)
++{
++	TextComponent::render(parentTrans);
++
++	if (!isVisible() || mShownTemperature <= 0 || mFont == nullptr)
++		return;
++
++	// The degree sign: a ring of 4x4 dots, a dot being 1/16 of the font size. The
++	// numbers are 9 dots high, so in a centered text they start 4.5 above the middle.
++	float dot = std::max(1.0f, std::round(mFont->getSize() / 16.0f));
++
++	Transform4x4f trans = parentTrans * getTransform();
++	float x = std::round(trans.translation().x() + mSize.x());
++	float y = std::round(trans.translation().y() + mSize.y() / 2.0f - 4.5f * dot);
++
++	unsigned int color = getColor();
++	color = (color & 0xFFFFFF00) | (unsigned char)((color & 0xFF) * (getOpacity() / 255.0));
++
++	Renderer::setMatrix(Transform4x4f::Identity());
++	Renderer::drawRect(x + dot, y, 2 * dot, dot, color, color);
++	Renderer::drawRect(x, y + dot, dot, 2 * dot, color, color);
++	Renderer::drawRect(x + 3 * dot, y + dot, dot, 2 * dot, color, color);
++	Renderer::drawRect(x + dot, y + 3 * dot, 2 * dot, dot, color, color);
++}
+diff --git a/es-core/src/components/CpuTemperatureComponent.h b/es-core/src/components/CpuTemperatureComponent.h
+new file mode 100644
+index 0000000..e4a7450
+--- /dev/null
++++ b/es-core/src/components/CpuTemperatureComponent.h
+@@ -0,0 +1,35 @@
++#pragma once
++
++#ifndef ES_CORE_COMPONENTS_CPUTEMPERATURE_COMPONENT_H
++#define ES_CORE_COMPONENTS_CPUTEMPERATURE_COMPONENT_H
++
++#include "GuiComponent.h"
++#include "components/TextComponent.h"
++#include "watchers/WatchersManager.h"
++#include <atomic>
++
++class Window;
++
++// A text such as "CPU 45" and a degree sign, hidden when the console does not report
++// the temperature. The sign is drawn, because not every font has one: it goes right
++// after the element, so align the text to the right and center it vertically.
++class CpuTemperatureComponent : public TextComponent, IWatcherNotify
++{
++public:
++	CpuTemperatureComponent(Window* window);
++	~CpuTemperatureComponent();
++
++	std::string getThemeTypeName() override { return "cpuTemperature"; }
++
++	void update(int deltaTime) override;
++	void render(const Transform4x4f& parentTrans) override;
++
++	void OnWatcherChanged(IWatcher* component) override;
++
++private:
++	// Written by the thread of the watchers
++	std::atomic<int> mTemperature;
++	int mShownTemperature;
++};
++
++#endif // ES_CORE_COMPONENTS_CPUTEMPERATURE_COMPONENT_H
+diff --git a/es-core/src/utils/Platform.cpp b/es-core/src/utils/Platform.cpp
+index 3e24409..8a5b8aa 100644
+--- a/es-core/src/utils/Platform.cpp
++++ b/es-core/src/utils/Platform.cpp
+@@ -428,6 +428,32 @@ namespace Utils
+ 			return ret;
+ 		}
+ 
++		int queryCpuTemperature()
++		{
++#if !WIN32
++			// Each sensor is a folder. "type" is its name, such as cpu-thermal or
++			// gpu-thermal, and "temp" is in thousandths of a degree.
++			for (int zone = 0; zone < 32; zone++)
++			{
++				std::string path = "/sys/class/thermal/thermal_zone" + std::to_string(zone);
++
++				std::string type;
++				std::ifstream typeFile(path + "/type");
++				if (!(typeFile >> type))
++					break;
++
++				if (type.compare(0, 3, "cpu") != 0)
++					continue;
++
++				int temperature = 0;
++				std::ifstream temperatureFile(path + "/temp");
++				if (temperatureFile >> temperature && temperature > 0)
++					return (temperature + 500) / 1000;
++			}
++#endif
++			return 0;
++		}
++
+ 		BatteryInformation queryBatteryInformation()
+ 		{
+ 			BatteryInformation ret;
+diff --git a/es-core/src/utils/Platform.h b/es-core/src/utils/Platform.h
+index 343889f..44efc23 100644
+--- a/es-core/src/utils/Platform.h
++++ b/es-core/src/utils/Platform.h
+@@ -66,6 +66,8 @@ namespace Utils
+ 
+ 		BatteryInformation queryBatteryInformation();
+ 
++		int queryCpuTemperature(); // Degrees Celsius. Zero when unknown.
++
+ 		struct WifiInformation
+ 		{
+ 			WifiInformation() : hasWifi(false), isConnected(false), signal(0) { }
+diff --git a/es-core/src/watchers/CpuTemperatureWatcher.cpp b/es-core/src/watchers/CpuTemperatureWatcher.cpp
+new file mode 100644
+index 0000000..9ee2c5a
+--- /dev/null
++++ b/es-core/src/watchers/CpuTemperatureWatcher.cpp
+@@ -0,0 +1,10 @@
++#include "CpuTemperatureWatcher.h"
++#include "utils/Platform.h"
++
++bool CpuTemperatureWatcher::check()
++{
++	int temperature = Utils::Platform::queryCpuTemperature();
++	bool changed = temperature != mTemperature;
++	mTemperature = temperature;
++	return changed;
++}
+diff --git a/es-core/src/watchers/CpuTemperatureWatcher.h b/es-core/src/watchers/CpuTemperatureWatcher.h
+new file mode 100644
+index 0000000..cef9cb0
+--- /dev/null
++++ b/es-core/src/watchers/CpuTemperatureWatcher.h
+@@ -0,0 +1,22 @@
++#pragma once
++
++#include "WatchersManager.h"
++
++class CpuTemperatureWatcher : public IWatcher
++{
++public:
++	CpuTemperatureWatcher() : mTemperature(0) { }
++
++	int getTemperature() { return mTemperature; } // Degrees Celsius. Zero when unknown.
++
++protected:
++	bool enabled() override { return true; };
++
++	int  initialUpdateTime() override { return 0; }		// Immediate
++	int  updateTime() override { return 5 * 1000; }		// 5 seconds
++
++	bool check() override;
++
++private:
++	int mTemperature;
++};

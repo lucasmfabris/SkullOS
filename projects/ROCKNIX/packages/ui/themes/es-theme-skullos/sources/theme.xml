@@ -24,7 +24,7 @@ sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
    <!-- Clock -->
    <view name="screen">
       <text name="clock">
-         <pos>0.57 0.0055</pos>
+         <pos>0.3375 0.0055</pos>
          <size>0.2 0.1</size>
          <alignment>right</alignment>
          <verticalAlignment>center</verticalAlignment>
@@ -49,6 +49,33 @@ sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
          <size>1 1</size>
          <zIndex>-1</zIndex>
       </image>
+      <!-- Such as CPU 45, with a degree sign drawn after its right side -->
+      <cpuTemperature name="cpuTemperature" extra="true">
+         <pos>0.509 0.0055</pos>
+         <size>0.2 0.1</size>
+         <alignment>right</alignment>
+         <verticalAlignment>center</verticalAlignment>
+         <fontPath>${font}</fontPath>
+         <fontSize>${fontSize}</fontSize>
+         <color>${foreground}</color>
+         <zIndex>5</zIndex>
+      </cpuTemperature>
+      <!-- 30x20, the size of the images. Hidden on consoles without Wi-Fi -->
+      <networkIcon name="wifiIcon" extra="true">
+         <pos>0.7406 0.0354</pos>
+         <size>0.04688 0.04167</size>
+         <color>${foreground}</color>
+         <zIndex>5</zIndex>
+         <disconnected>./wifi/disconnected.png</disconnected>
+         <weak>./wifi/weak.png</weak>
+         <fair>./wifi/fair.png</fair>
+         <good>./wifi/good.png</good>
+         <strong>./wifi/strong.png</strong>
+      </networkIcon>
+      <!-- The same 30x20 on 720x480 screens -->
+      <networkIcon name="wifiIcon" extra="true" if="${screen.width} == 720">
+         <size>0.04167 0.04167</size>
+      </networkIcon>
       <batteryText name="batteryLevel" extra="true">
          <pos>0.895 0.0138</pos>
          <!-- As wide as its text: placed by its right side -->
@@ -165,7 +192,7 @@ sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
       </image>
       <text name="logoText">
          <pos>0.03 0.0055</pos>
-         <size>0.56 0.1</size>
+         <size>0.39 0.1</size>
          <alignment>left</alignment>
          <verticalAlignment>center</verticalAlignment>
          <fontPath>${font}</fontPath>

@@ -1,0 +1,287 @@
+Show the state of the Wi-Fi in the network icon
+
+A theme can now give the network icon five images: disconnected, weak, fair,
+good and strong. The signal comes from /proc/net/wireless, read every five
+seconds: strong from -60 dBm, good from -70, fair from -80, weak below that.
+Connected means that the Wi-Fi itself has an address; the USB network does not
+count. Themes without these images keep the old behaviour.
+
+diff --git a/es-core/src/ThemeData.cpp b/es-core/src/ThemeData.cpp
+index 9f331fb..b25a92a 100644
+--- a/es-core/src/ThemeData.cpp
++++ b/es-core/src/ThemeData.cpp
+@@ -211,7 +211,12 @@ std::map<std::string, std::map<std::string, ThemeData::ElementPropertyType>> The
+ 
+ 	{ "networkIcon", {  // Inherits image
+ 		{ "networkIcon", PATH },
+-		{ "planemodeIcon", PATH } } },
++		{ "planemodeIcon", PATH },
++		{ "disconnected", PATH },
++		{ "weak", PATH },
++		{ "fair", PATH },
++		{ "good", PATH },
++		{ "strong", PATH } } },
+ 
+ 	{ "webimage", {  // Inherits image
+ 		{ "path", STRING } } },
+diff --git a/es-core/src/components/NetworkIconComponent.cpp b/es-core/src/components/NetworkIconComponent.cpp
+index 0bb9414..655df7e 100644
+--- a/es-core/src/components/NetworkIconComponent.cpp
++++ b/es-core/src/components/NetworkIconComponent.cpp
+@@ -5,7 +5,7 @@
+ 
+ #include "watchers/NetworkStateWatcher.h"
+ 
+-NetworkIconComponent::NetworkIconComponent(Window* window) : ImageComponent(window), mConnected(false), mPlaneMode(false), mDirty(true)
++NetworkIconComponent::NetworkIconComponent(Window* window) : ImageComponent(window), mConnected(false), mPlaneMode(false), mDirty(true), mWifiState(NetworkStateWatcher::WIFI_NONE)
+ {	
+ 	setVisible(false);
+ 
+@@ -16,6 +16,7 @@ NetworkIconComponent::NetworkIconComponent(Window* window) : ImageComponent(wind
+ 	{
+ 		mConnected = watcher->isConnected();
+ 		mPlaneMode = watcher->isPlaneMode();
++		mWifiState = watcher->getWifiState();
+ 	}
+ }
+ 
+@@ -31,6 +32,7 @@ void NetworkIconComponent::OnWatcherChanged(IWatcher* component)
+ 	{
+ 		mConnected = watcher->isConnected();
+ 		mPlaneMode = watcher->isPlaneMode();
++		mWifiState = watcher->getWifiState();
+ 		mDirty = true;
+ 	}	
+ }
+@@ -39,6 +41,19 @@ void NetworkIconComponent::update(int deltaTime)
+ {
+ 	ImageComponent::update(deltaTime);
+ 
++	if (mDirty && !mWifiIcons.empty())
++	{
++		auto icon = mWifiIcons.find(mWifiState);
++
++		bool showIcon = Settings::ShowNetworkIndicator() && icon != mWifiIcons.cend();
++
++		setVisible(showIcon);
++		if (showIcon)
++			setImage(icon->second);
++
++		mDirty = false;
++	}
++
+ 	if (mDirty)
+ 	{		
+ 		bool networkConnected = Settings::ShowNetworkIndicator() && mConnected;
+@@ -75,5 +90,20 @@ void NetworkIconComponent::applyTheme(const std::shared_ptr<ThemeData>& theme, c
+ 
+ 	if (elem->has("planemodeIcon") && ResourceManager::getInstance()->fileExists(elem->get<std::string>("planemodeIcon")))
+ 		mPlanemodeIcon = elem->get<std::string>("planemodeIcon");
++
++	static const std::map<std::string, NetworkStateWatcher::WifiState> wifiIcons =
++	{
++		{ "disconnected", NetworkStateWatcher::WIFI_DISCONNECTED },
++		{ "weak", NetworkStateWatcher::WIFI_WEAK },
++		{ "fair", NetworkStateWatcher::WIFI_FAIR },
++		{ "good", NetworkStateWatcher::WIFI_GOOD },
++		{ "strong", NetworkStateWatcher::WIFI_STRONG }
++	};
++
++	for (auto& icon : wifiIcons)
++		if (elem->has(icon.first) && ResourceManager::getInstance()->fileExists(elem->get<std::string>(icon.first)))
++			mWifiIcons[icon.second] = elem->get<std::string>(icon.first);
++
++	mDirty = true;
+ }
+ 
+diff --git a/es-core/src/components/NetworkIconComponent.h b/es-core/src/components/NetworkIconComponent.h
+index 41c1383..6e0b58e 100644
+--- a/es-core/src/components/NetworkIconComponent.h
++++ b/es-core/src/components/NetworkIconComponent.h
+@@ -6,6 +6,8 @@
+ #include "GuiComponent.h"
+ #include "components/ImageComponent.h"
+ #include "watchers/WatchersManager.h"
++#include "watchers/NetworkStateWatcher.h"
++#include <map>
+ 
+ class Window;
+ 
+@@ -29,6 +31,10 @@ private:
+ 	
+ 	std::string mNetworkIcon;
+ 	std::string mPlanemodeIcon;
++
++	// Set by themes that show the state of the Wi-Fi: disconnected, or how strong the signal is
++	NetworkStateWatcher::WifiState mWifiState;
++	std::map<NetworkStateWatcher::WifiState, std::string> mWifiIcons;
+ };
+ 
+ #endif // ES_CORE_COMPONENTS_NETWORK_COMPONENT_H
+diff --git a/es-core/src/utils/Platform.cpp b/es-core/src/utils/Platform.cpp
+index 99c7fd0..3e24409 100644
+--- a/es-core/src/utils/Platform.cpp
++++ b/es-core/src/utils/Platform.cpp
+@@ -379,6 +379,55 @@ namespace Utils
+ 			return ips.empty() ? "" : ips.front();
+ 		}
+ 
++		WifiInformation queryWifiInformation()
++		{
++			WifiInformation ret;
++
++#if !WIN32
++			// The kernel lists every Wi-Fi device here, connected or not:
++			// " wlan0: 0000   54.  -56.  -256        0 ..." (status, quality, level in dBm)
++			FILE* file = fopen("/proc/net/wireless", "r");
++			if (file == nullptr)
++				return ret;
++
++			char line[256];
++			char name[64] = "";
++
++			while (!ret.hasWifi && fgets(line, sizeof(line), file) != nullptr)
++			{
++				int quality = 0;
++				int level = 0;
++
++				if (sscanf(line, " %63[^: |]: %*x %d%*[. ] %d", name, &quality, &level) == 3)
++				{
++					ret.hasWifi = true;
++					ret.signal = level;
++				}
++			}
++
++			fclose(file);
++
++			if (!ret.hasWifi)
++				return ret;
++
++			// Connected: the link is up and has an address. Only this device counts,
++			// the USB network has an address too.
++			struct ifaddrs* addresses = nullptr;
++			if (getifaddrs(&addresses) != 0)
++				return ret;
++
++			for (struct ifaddrs* ifa = addresses; ifa != nullptr; ifa = ifa->ifa_next)
++			{
++				if (ifa->ifa_addr != nullptr && ifa->ifa_addr->sa_family == AF_INET &&
++					(ifa->ifa_flags & IFF_RUNNING) != 0 && strcmp(ifa->ifa_name, name) == 0)
++					ret.isConnected = true;
++			}
++
++			freeifaddrs(addresses);
++#endif
++			return ret;
++		}
++
+ 		BatteryInformation queryBatteryInformation()
+ 		{
+ 			BatteryInformation ret;
+diff --git a/es-core/src/utils/Platform.h b/es-core/src/utils/Platform.h
+index c25eadd..343889f 100644
+--- a/es-core/src/utils/Platform.h
++++ b/es-core/src/utils/Platform.h
+@@ -66,6 +66,17 @@ namespace Utils
+ 
+ 		BatteryInformation queryBatteryInformation();
+ 
++		struct WifiInformation
++		{
++			WifiInformation() : hasWifi(false), isConnected(false), signal(0) { }
++
++			bool hasWifi;
++			bool isConnected;
++			int  signal; // dBm, below zero. Zero when unknown.
++		};
++
++		WifiInformation queryWifiInformation();
++
+ 		std::vector<std::string> queryIPAddresses();
+ 		std::string queryIPAddress();
+ 		std::string getArchString();
+diff --git a/es-core/src/watchers/NetworkStateWatcher.cpp b/es-core/src/watchers/NetworkStateWatcher.cpp
+index 3b651f4..69548c9 100644
+--- a/es-core/src/watchers/NetworkStateWatcher.cpp
++++ b/es-core/src/watchers/NetworkStateWatcher.cpp
+@@ -1,21 +1,56 @@
+ #include "NetworkStateWatcher.h"
+ #include "components/IExternalActivity.h"
+ #include "utils/Platform.h"
++#include <algorithm>
+ 
+-NetworkStateWatcher::NetworkStateWatcher() : mIsConnected(false), mIsPlaneMode(false)
++NetworkStateWatcher::NetworkStateWatcher() : mIsConnected(false), mIsPlaneMode(false), mWifiState(WIFI_NONE)
+ {
+ 	mIsPlaneModeSupported = IExternalActivity::Instance != nullptr && IExternalActivity::Instance->isReadPlaneModeSupported();
+ }
+ 
++static NetworkStateWatcher::WifiState signalToState(int signal)
++{
++	if (signal >= 0) // Unknown
++		return NetworkStateWatcher::WIFI_WEAK;
++	if (signal >= -60)
++		return NetworkStateWatcher::WIFI_STRONG;
++	if (signal >= -70)
++		return NetworkStateWatcher::WIFI_GOOD;
++	if (signal >= -80)
++		return NetworkStateWatcher::WIFI_FAIR;
++
++	return NetworkStateWatcher::WIFI_WEAK;
++}
++
++NetworkStateWatcher::WifiState NetworkStateWatcher::readWifiState()
++{
++	auto wifi = Utils::Platform::queryWifiInformation();
++	if (!wifi.hasWifi)
++		return WIFI_NONE;
++	if (!wifi.isConnected)
++		return WIFI_DISCONNECTED;
++
++	WifiState state = signalToState(wifi.signal);
++
++	// Going up takes 3 dB more, so that the icon does not blink between two levels
++	if (mWifiState >= WIFI_WEAK && state > mWifiState)
++		state = std::max(mWifiState, signalToState(wifi.signal - 3));
++
++	return state;
++}
++
+ bool NetworkStateWatcher::check()
+ {
+ 	bool networkConnected = !Utils::Platform::queryIPAddress().empty();
+ 	bool planemodeEnabled = mIsPlaneModeSupported && IExternalActivity::Instance != nullptr && IExternalActivity::Instance->isPlaneMode();
+ 
+-	bool changed = networkConnected != mIsConnected || mIsPlaneMode != planemodeEnabled;
++	WifiState wifiState = readWifiState();
++
++	bool changed = networkConnected != mIsConnected || mIsPlaneMode != planemodeEnabled || mWifiState != wifiState;
+ 
+ 	mIsConnected = networkConnected;
+ 	mIsPlaneMode = planemodeEnabled;
++	mWifiState = wifiState;
+ 	
+ 	return changed;
+ }
+diff --git a/es-core/src/watchers/NetworkStateWatcher.h b/es-core/src/watchers/NetworkStateWatcher.h
+index 79f2800..ec72528 100644
+--- a/es-core/src/watchers/NetworkStateWatcher.h
++++ b/es-core/src/watchers/NetworkStateWatcher.h
+@@ -10,6 +10,9 @@ public:
+ 	bool isConnected() { return mIsConnected; }
+ 	bool isPlaneMode() { return mIsPlaneMode; }
+ 
++	enum WifiState { WIFI_NONE, WIFI_DISCONNECTED, WIFI_WEAK, WIFI_FAIR, WIFI_GOOD, WIFI_STRONG };
++	WifiState getWifiState() { return mWifiState; }
++
+ protected:
+ 	bool enabled() override { return true; };
+ 
+@@ -22,4 +25,7 @@ private:
+ 	bool mIsConnected;
+ 	bool mIsPlaneMode;
+ 	bool mIsPlaneModeSupported;
++	WifiState mWifiState;
++
++	WifiState readWifiState();
+ };
