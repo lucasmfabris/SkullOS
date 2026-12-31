@@ -1,15 +1,18 @@
 <theme>
    <formatVersion>7</formatVersion>
 
-   <!-- Loading screen: white text on black -->
+   <include subset="colorset" name="dark">./colors/dark.xml</include>
+   <include subset="colorset" name="light">./colors/light.xml</include>
+
+   <!-- Loading screen -->
    <view name="splash">
       <splash name="splash">
-         <backgroundColor>000000FF</backgroundColor>
+         <backgroundColor>${background}</backgroundColor>
       </splash>
       <text name="label">
          <fontPath>./fonts/rainyhearts.ttf</fontPath>
          <fontSize>0.1334</fontSize>
-         <color>FFFFFFFF</color>
+         <color>${foreground}</color>
          <alignment>center</alignment>
          <verticalAlignment>center</verticalAlignment>
          <pos>0 0.4</pos>

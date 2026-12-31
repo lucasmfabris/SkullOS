@@ -1,9 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Colour of the two RGB rings around the sticks. The interface stores the choice
-# in led.color. "custom" shows the values of the sliders for each stick, stored in
-# analogsticks.led as: brightness, right red green blue, left red green blue.
+# Colour of the two RGB rings around the sticks. The interface stores the colour in
+# led.color and the brightness (max, mid or min) in led.brightness.
 
 # Minimal OS variable loading for performance
 . /etc/profile.d/001-functions
@@ -11,7 +10,6 @@
 LEDS="${LED_PATH:-/sys/class/leds}"
 STICKS="${STICKS_COMMAND:-/usr/bin/analog_sticks_ledcontrol}"
 DEFAULT="red"
-DEFAULT_BRIGHTNESS=128
 
 COLORS="red orange yellow green cyan blue purple pink white"
 
@@ -26,6 +24,14 @@ rgb() {
     purple) echo "130 0 255" ;;
     pink)   echo "255 0 110" ;;
     white)  echo "255 255 255" ;;
+  esac
+}
+
+level() {
+  case "$(get_setting led.brightness)" in
+    max) echo 255 ;;
+    min) echo 40 ;;
+    *)   echo 128 ;;
   esac
 }
 
@@ -44,30 +50,17 @@ sticks() {
 }
 
 show() {
-  local saved color
-  read -r -a saved <<<"$(get_setting analogsticks.led)"
+  local color
   power_led 1
 
-  case ${1} in
-    off)
-      sticks 0 0 0 0 0 0 0
-      return
-    ;;
-    custom)
-      if [ "${#saved[@]}" -eq 7 ]; then
-        sticks "${saved[@]}"
-        return
-      fi
-    ;;
-  esac
-
-  # The brightness slider also applies to the colours in the list
-  local brightness="${saved[0]:-0}"
-  [ "${brightness}" -gt 0 ] 2>/dev/null || brightness="${DEFAULT_BRIGHTNESS}"
+  if [ "${1}" = "off" ]; then
+    sticks 0 0 0 0 0 0 0
+    return
+  fi
 
   color="$(rgb "${1}")"
   [ -n "${color}" ] || color="$(rgb "${DEFAULT}")"
-  sticks ${brightness} ${color} ${color}
+  sticks "$(level)" ${color} ${color}
 }
 
 case ${1} in
@@ -77,10 +70,15 @@ case ${1} in
     power_led 0
   ;;
   list)
-    printf '%s\n' ${COLORS} custom off
+    printf '%s\n' ${COLORS} off
   ;;
   default)
     show "${DEFAULT}"
+  ;;
+  brightness)
+    set_setting led.brightness "${2:-mid}"
+    COLOR="$(get_setting led.color)"
+    show "${COLOR:-${DEFAULT}}"
   ;;
   "")
     # Start of the powerstate service and resume from sleep
@@ -88,7 +86,7 @@ case ${1} in
     show "${COLOR:-${DEFAULT}}"
     [ -n "${COLOR}" ] || set_setting led.color "${DEFAULT}"
   ;;
-  charging|discharging|brightness)
+  charging|discharging)
   ;;
   *)
     # Not stored here: a low battery blink also uses this

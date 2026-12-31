@@ -1,0 +1,61 @@
+--- a/frontend/libretro.c
++++ b/frontend/libretro.c
+@@ -3351,6 +3351,9 @@
+       in_keystate[port] |= 1 << 10;
+ }
+ 
++// Half of the stick's range
++#define DPAD_STICK_THRESHOLD 0x4000
++
+ static void update_input(void)
+ {
+    int i;
+@@ -3413,6 +3416,23 @@
+          }
+          in_dualshock_toggling = false;
+ 
++         // Use the left stick as a d-pad while the pad is in digital mode
++         if (type == PSE_PAD_TYPE_STANDARD
++             || (type == PSE_PAD_TYPE_ANALOGPAD && !padIsAnalog(i)))
++         {
++            int x = input_state_cb(i, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X);
++            int y = input_state_cb(i, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y);
++
++            if (x <= -DPAD_STICK_THRESHOLD)
++               ret |= 1 << RETRO_DEVICE_ID_JOYPAD_LEFT;
++            else if (x >= DPAD_STICK_THRESHOLD)
++               ret |= 1 << RETRO_DEVICE_ID_JOYPAD_RIGHT;
++            if (y <= -DPAD_STICK_THRESHOLD)
++               ret |= 1 << RETRO_DEVICE_ID_JOYPAD_UP;
++            else if (y >= DPAD_STICK_THRESHOLD)
++               ret |= 1 << RETRO_DEVICE_ID_JOYPAD_DOWN;
++         }
++
+          // Set digital inputs
+          for (j = 0; j < RETRO_PSX_MAP_LEN; j++)
+             if (ret & (1 << j))
+--- a/libpcsxcore/pad.c
++++ b/libpcsxcore/pad.c
+@@ -622,6 +622,12 @@
+ 	return r;
+ }
+ 
++int padIsAnalog(unsigned int index)
++{
++	return index < sizeof(g.pads) / sizeof(g.pads[0])
++		&& g.pads[index].ds.padMode;
++}
++
+ void padChanged(void)
+ {
+ 	padReset();
+--- a/libpcsxcore/plugins.h
++++ b/libpcsxcore/plugins.h
+@@ -135,6 +135,7 @@
+ 
+ int padFreeze(void *f, int Mode);
+ int padToggleAnalog(unsigned int index);
++int  padIsAnalog(unsigned int index);
+ void padReset(void);
+ void padChanged(void);
+ 

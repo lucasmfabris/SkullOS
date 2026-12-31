@@ -1,0 +1,11 @@
+<theme>
+   <formatVersion>7</formatVersion>
+
+   <!-- Dark grey on white -->
+   <variables>
+      <background>FFFFFF</background>
+      <foreground>525252</foreground>
+      <fade>./art/fade-light.png</fade>
+      <frame>frame-light.png</frame>
+   </variables>
+</theme>

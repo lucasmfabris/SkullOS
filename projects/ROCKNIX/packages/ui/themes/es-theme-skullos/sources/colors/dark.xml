@@ -1,0 +1,11 @@
+<theme>
+   <formatVersion>7</formatVersion>
+
+   <!-- White on black -->
+   <variables>
+      <background>000000</background>
+      <foreground>FFFFFF</foreground>
+      <fade>:/scroll_gradient.png</fade>
+      <frame>frame.png</frame>
+   </variables>
+</theme>

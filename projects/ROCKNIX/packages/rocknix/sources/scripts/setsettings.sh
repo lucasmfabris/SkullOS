@@ -438,6 +438,16 @@ function set_ra_menudriver() {
     esac
 }
 
+# The menu over the game has the colours chosen in the system settings
+function set_menu_colors() {
+    if grep -qs 'name="ThemeColorSet" value="light"' "${ES_CONF}"
+    then
+        add_setting "none" "ozone_menu_color_theme" "gray_light"
+    else
+        add_setting "none" "ozone_menu_color_theme" "gray_dark"
+    fi
+}
+
 function set_fps() {
     add_setting "showFPS" "fps_show"
 }
@@ -903,6 +913,26 @@ function set_analogsupport() {
             add_setting "analogue" "input_player1_analog_dpad_mode" "1"
         ;;
     esac
+
+    ### The H700 driver reports 70% of the range with the stick pushed all the
+    ### way, and less than half on each axis of a diagonal. The default threshold
+    ### (0.5) would miss the diagonals when the stick acts as the d-pad.
+    if [ "${HW_DEVICE}" = "H700" ]
+    then
+        add_setting "none" "input_axis_threshold" "0.3"
+    fi
+}
+
+### PS1 games only see the analog sticks when the core emulates a DualShock.
+### RetroArch ignores input_libretro_device_p1 in its config file, so the
+### device goes on the command line.
+function set_controller_type() {
+    if [ "${PLATFORM}" = "psx" ] && \
+       [[ "${CORE}" =~ pcsx_rearmed ]] && \
+       [ ! "$(game_setting "controller_type")" = "digital" ]
+    then
+        echo -n " --device=1:517"
+    fi
 }
 
 function set_tatemode() {
@@ -1360,6 +1390,7 @@ flush_settings
 ###
 
 set_ra_menudriver &
+set_menu_colors &
 set_config_save &
 set_fps &
 set_cheevos &
@@ -1381,6 +1412,7 @@ set_runahead &
 set_latency &
 set_audiolatency &
 set_analogsupport &
+set_controller_type &
 set_tatemode &
 set_n64opts &
 set_saturnopts &

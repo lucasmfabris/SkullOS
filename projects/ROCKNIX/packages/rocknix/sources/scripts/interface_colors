@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Gives the messages shown over the menus and games the colours of the theme
+# chosen in the system settings: white on black, or dark grey on white.
+
+# Minimal OS variable loading for performance
+. /etc/profile.d/001-functions
+
+CONFIG="${MAKO_CONFIG:-/storage/.config/mako/config}"
+DEFAULT_CONFIG="${MAKO_DEFAULT_CONFIG:-/usr/config/mako/config}"
+
+if grep -qs 'name="ThemeColorSet" value="light"' "${ES_CONF}"
+then
+  TEXT="#525252"
+  BACKGROUND="#ffffff"
+else
+  TEXT="#ffffff"
+  BACKGROUND="#000000"
+fi
+
+if [ ! -f "${CONFIG}" ]
+then
+  mkdir -p "$(dirname "${CONFIG}")"
+  cp "${DEFAULT_CONFIG}" "${CONFIG}"
+fi
+
+grep -q "^background-color=${BACKGROUND}$" "${CONFIG}" && exit 0
+
+sed -i -E \
+  -e "s/^(text|border|progress)-color=.*/\1-color=${TEXT}/" \
+  -e "s/^background-color=.*/background-color=${BACKGROUND}/" \
+  "${CONFIG}"
+
+# Fails before the screen is ready, when the file has not been read yet
+makoctl reload >/dev/null 2>&1 || true

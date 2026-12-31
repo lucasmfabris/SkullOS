@@ -1,0 +1,186 @@
+Add a light theme option and a switch to turn the LED off
+
+- System settings: the theme, dark or light. It selects the colour set of the
+  theme, tells the system through interface_colors, and is applied when the
+  menu closes, without a restart.
+- System settings: a switch right below the LED colour that turns the LED off.
+  Switching it back on restores the last colour.
+- The active key of the on-screen keyboard and the image over the page behind
+  a message come from the theme.
+- Portuguese texts for these options and for the PS1 controller type.
+
+diff --git a/es-app/src/guis/GuiMenu.cpp b/es-app/src/guis/GuiMenu.cpp
+index bffb7e5..284cbb6 100644
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -1858,6 +1858,18 @@ void GuiMenu::openSystemSettings()
+ 		PowerSaver::updateTimeouts();
+ 	});
+ 
++	// Dark or light: one of the two colour sets of the theme
++	auto interfaceColors = std::make_shared<OptionListComponent<std::string>>(mWindow, _("THEME"), false);
++	bool lightColors = Settings::getInstance()->getString("ThemeColorSet") == "light";
++	interfaceColors->add(_("DARK"), "dark", !lightColors);
++	interfaceColors->add(_("LIGHT"), "light", lightColors);
++	s->addWithLabel(_("THEME"), interfaceColors);
++	s->addSaveFunc([s, interfaceColors]
++	{
++		if (interfaceColors->changed() && Settings::getInstance()->setString("ThemeColorSet", interfaceColors->getSelected()))
++			s->setVariable("reloadColors", true);
++	});
++
+ #if 0
+ 	// The names come from a script. This lets the translation tools find them.
+ 	_("orange"); _("pink"); _("custom");
+@@ -1868,11 +1880,21 @@ void GuiMenu::openSystemSettings()
+ 		auto optionsColors = std::make_shared<OptionListComponent<std::string> >(mWindow, _("LED COLOR"), false);
+ 		std::vector<std::string> availableColors = ApiSystem::getInstance()->getAvailableColors();
+ 		std::string selectedColors = SystemConf::getInstance()->get("led.color");
++		// "off" has its own switch, which remembers the colour
++		bool ledOff = selectedColors == "off";
++		if (ledOff)
++			selectedColors = SystemConf::getInstance()->get("led.color.last");
+ 		if (selectedColors.empty())
+ 			selectedColors = "default";
++		bool canTurnOff = false;
+ 		bool lfound = false;
+ 		for (auto it = availableColors.begin(); it != availableColors.end(); it++)
+ 		{
++			if (*it == "off")
++			{
++				canTurnOff = true;
++				continue;
++			}
+ 			optionsColors->add(_((*it).c_str()), (*it), selectedColors == (*it));
+ 			if (selectedColors == (*it))
+ 			        lfound = true;
+@@ -1881,15 +1903,36 @@ void GuiMenu::openSystemSettings()
+ 			optionsColors->add(_(selectedColors.c_str()), selectedColors, true);
+ 		s->addWithLabel(_("LED COLOR"), optionsColors);
+ 
+-		optionsColors->setSelectedChangedCallback([](const std::string& newColor) {
+-			SystemConf::getInstance()->set("led.color", newColor);
++		auto applyColor = [](const std::string& color)
++		{
++			SystemConf::getInstance()->set("led.color", color);
+ 			SystemConf::getInstance()->saveSystemConf();
+-			Utils::Platform::runSystemCommand("/usr/bin/sh -lc \"/usr/bin/ledcontrol " + newColor + "\"", "", nullptr);
+-		});
++			Utils::Platform::runSystemCommand("/usr/bin/sh -lc \"/usr/bin/ledcontrol " + color + "\"", "", nullptr);
++		};
+ 
+-		s->addSaveFunc([optionsColors] {
+-			SystemConf::getInstance()->set("led.color", optionsColors->getSelected());
+-		});
++		if (canTurnOff)
++		{
++			auto turnOff = std::make_shared<SwitchComponent>(mWindow);
++			turnOff->setState(ledOff);
++			s->addWithLabel(_("TURN LED OFF"), turnOff);
++
++			turnOff->setOnChangedCallback([turnOff, optionsColors, applyColor]
++			{
++				SystemConf::getInstance()->set("led.color.last", optionsColors->getSelected());
++				applyColor(turnOff->getState() ? "off" : optionsColors->getSelected());
++			});
++
++			// Choosing a colour also turns the LED on
++			optionsColors->setSelectedChangedCallback([turnOff, applyColor](const std::string& newColor)
++			{
++				if (turnOff->getState())
++					turnOff->setState(false); // Its callback applies the new colour
++				else
++					applyColor(newColor);
++			});
++		}
++		else
++			optionsColors->setSelectedChangedCallback(applyColor);
+ 	}
+ 
+ 	if (Utils::Platform::GetEnv("DEVICE_DTB_SWITCH") == "true"){
+@@ -1931,7 +1974,15 @@ void GuiMenu::openSystemSettings()
+ 		if (s->getVariable("reboot") || s->getVariable("exitreboot"))
+ 			window->displayNotificationMessage(_("REBOOT REQUIRED TO APPLY THE NEW CONFIGURATION"));
+ 
+-		if (s->getVariable("reloadGuiMenu"))
++		if (s->getVariable("reloadColors"))
++		{
++			// The messages shown over the menus and games
++			Utils::Platform::runSystemCommand("/usr/bin/interface_colors", "", nullptr);
++			ViewController::get()->reloadAll(window);
++			window->closeSplashScreen();
++		}
++
++		if (s->getVariable("reloadGuiMenu") || s->getVariable("reloadColors"))
+ 		{
+ 			delete pthis;
+ 			window->pushGui(new GuiMenu(window, false));
+@@ -5316,7 +5367,10 @@ void GuiMenu::openUISettings()
+ 			}
+ 		});
+ 
+-		bool showThemeConfiguration = system->getTheme()->hasSubsets() || system->getTheme()->hasView("grid");
++		// The colour set is in the system settings
++		auto subsets = system->getTheme()->getSubSets();
++		bool showThemeConfiguration = system->getTheme()->hasView("grid") ||
++			std::any_of(subsets.cbegin(), subsets.cend(), [](const Subset& it) { return it.subset != "colorset"; });
+ 		if (showThemeConfiguration)
+ 		{
+ 			s->addSubMenu(_("THEME CONFIGURATION"), [this, s, theme_set]() { openThemeConfiguration(mWindow, s, theme_set); });
+diff --git a/es-core/src/Window.cpp b/es-core/src/Window.cpp
+index 93ccc88..e19c346 100644
+--- a/es-core/src/Window.cpp
++++ b/es-core/src/Window.cpp
+@@ -141,7 +141,9 @@ bool Window::init(bool initRenderer, bool initInputManager)
+ 		mDefaultFonts.push_back(Font::get(FONT_SIZE_MINI));
+ 	}
+ 
+-	mBackgroundOverlay->setImage(":/scroll_gradient.png");
++	// Also runs after each game: keep the image of the theme
++	if (mBackgroundOverlay->getImagePath().empty())
++		mBackgroundOverlay->setImage(":/scroll_gradient.png");
+ 	mBackgroundOverlay->setResize((float)Renderer::getScreenWidth(), (float)Renderer::getScreenHeight());
+ 
+ 	if (mClock == nullptr)
+diff --git a/es-core/src/guis/GuiTextEditPopupKeyboard.cpp b/es-core/src/guis/GuiTextEditPopupKeyboard.cpp
+index 8ff8015..e06ec51 100644
+--- a/es-core/src/guis/GuiTextEditPopupKeyboard.cpp
++++ b/es-core/src/guis/GuiTextEditPopupKeyboard.cpp
+@@ -406,7 +406,7 @@ void GuiTextEditPopupKeyboard::toggleKeyState(bool& state, std::shared_ptr<Butto
+ 	if (state)
+ 	{
+ 		button->setRenderNonFocusedBackground(true);
+-		button->setColorShift(0x777777FF);
++		button->setColorShift((ThemeData::getMenuTheme()->Text.color & 0xFFFFFF00) | 0x77);
+ 	}
+ 	else
+ 	{
+diff --git a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+index 3c5f804..42a5f81 100644
+--- a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
++++ b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+@@ -4834,3 +4834,24 @@ msgstr "personalizado"
+ 
+ msgid "CLEAR"
+ msgstr "LIMPAR"
++
++msgid "DARK"
++msgstr "ESCURO"
++
++msgid "LIGHT"
++msgstr "CLARO"
++
++msgid "TURN LED OFF"
++msgstr "DESLIGAR LED"
++
++msgctxt "game_options"
++msgid "CONTROLLER TYPE"
++msgstr "TIPO DE CONTROLE"
++
++msgctxt "game_options"
++msgid "ANALOG (DUALSHOCK)"
++msgstr "ANALÓGICO (DUALSHOCK)"
++
++msgctxt "game_options"
++msgid "DIGITAL"
++msgstr "DIGITAL"
