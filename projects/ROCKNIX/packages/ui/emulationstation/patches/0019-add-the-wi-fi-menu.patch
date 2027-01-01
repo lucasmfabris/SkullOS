@@ -8,8 +8,47 @@ extra settings.
 A console with one USB port cannot use a Wi-Fi adapter while the USB functions
 are on, so the network login offers to turn them off.
 
+diff --git a/es-app/src/ApiSystem.cpp b/es-app/src/ApiSystem.cpp
+index 4d0e168..904cb7d 100644
+--- a/es-app/src/ApiSystem.cpp
++++ b/es-app/src/ApiSystem.cpp
+@@ -44,6 +44,7 @@
+ #include "Win32ApiSystem.h"
+ #else
+ #include <sys/statvfs.h>
++#include <dirent.h>
+ #include <ifaddrs.h>
+ #include <netinet/in.h>
+ #include <sys/stat.h>
+@@ -607,9 +608,23 @@ std::string ApiSystem::getIpAddress()
+ 
+ bool ApiSystem::hasWifiDevice()
+ {
+-	// Present also while the radio is off. It can appear after the interface has
+-	// started, so do not use Utils::FileSystem::exists, which remembers its answer.
+-	return std::ifstream("/sys/class/net/wlan0/address").good();
++	// Present also while the radio is off. The number changes each time that a USB
++	// adapter is plugged in (wlan0, wlan1...), so any of them counts.
++	bool found = false;
++
++#if !WIN32
++	DIR* dir = opendir("/sys/class/net");
++	if (dir == nullptr)
++		return false;
++
++	while (struct dirent* entry = readdir(dir))
++		if (strncmp(entry->d_name, "wlan", 4) == 0)
++			found = true;
++
++	closedir(dir);
++#endif
++
++	return found;
+ }
+ 
+ bool ApiSystem::enableWifiRadio()
 diff --git a/es-app/src/guis/GuiMenu.cpp b/es-app/src/guis/GuiMenu.cpp
-index 72cf09e..712f117 100644
+index 72cf09e..02a0b73 100644
 --- a/es-app/src/guis/GuiMenu.cpp
 +++ b/es-app/src/guis/GuiMenu.cpp
 @@ -167,6 +167,7 @@ GuiMenu::GuiMenu(Window *window, bool animate, GuiMenu* parent) : GuiComponent(w
@@ -31,7 +70,7 @@ index 72cf09e..712f117 100644
  	// Timezone
  #if defined(ROCKNIX)
  	auto tzChoices = std::make_shared<OptionListComponent<std::string> >(mWindow, _("SELECT YOUR TIME ZONE"), false);
-@@ -5754,6 +5751,137 @@ std::vector<std::pair<std::string, std::string>> getCountryCodes()
+@@ -5754,6 +5751,143 @@ std::vector<std::pair<std::string, std::string>> getCountryCodes()
      };
  }
  
@@ -98,7 +137,10 @@ index 72cf09e..712f117 100644
 +	});
 +}
 +
-+#define NO_ADAPTER_FOUND "NO WI-FI ADAPTER FOUND.\nPLUG IT INTO THE USB PORT AND TRY AGAIN."
++static void showNoAdapterFound(Window* window)
++{
++	window->pushGui(new GuiMsgBox(window, _("NO WI-FI ADAPTER FOUND.\nPLUG IT INTO THE USB PORT AND TRY AGAIN."), _("OK")));
++}
 +
 +static void openWifiNetworks(Window* window)
 +{
@@ -133,7 +175,7 @@ index 72cf09e..712f117 100644
 +			if (found)
 +				openWifiNetworks(window);
 +			else
-+				window->pushGui(new GuiMsgBox(window, _(NO_ADAPTER_FOUND), _("OK")));
++				showNoAdapterFound(window);
 +		}));
 +}
 +
@@ -143,6 +185,9 @@ index 72cf09e..712f117 100644
 +	auto theme = ThemeData::getMenuTheme();
 +
 +	auto s = new GuiSettings(window, _("WI-FI").c_str());
++
++	// The address also changes while another row is selected
++	s->getMenu().setUpdateType(ComponentListFlags::UpdateType::UPDATE_ALWAYS);
 +
 +	// Both columns share the row, so that a longer or shorter address still fits
 +	ComponentListRow row;
@@ -160,7 +205,7 @@ index 72cf09e..712f117 100644
 +			window->pushGui(new GuiMsgBox(window, _("THE USB FUNCTIONS ARE ON AND USE THE PORT OF THE WI-FI ADAPTER.\nTURN THEM OFF?"),
 +				_("YES"), [window] { releaseUsbPort(window); }, _("NO"), nullptr));
 +		else
-+			window->pushGui(new GuiMsgBox(window, _(NO_ADAPTER_FOUND), _("OK")));
++			showNoAdapterFound(window);
 +	});
 +
 +	window->pushGui(s);
@@ -169,7 +214,7 @@ index 72cf09e..712f117 100644
  void GuiMenu::openNetworkSettings(bool selectWifiEnable, bool selectAdhocEnable)
  {
  	bool baseWifiEnabled = SystemConf::getInstance()->getBool("wifi.enabled");
-@@ -5985,24 +6113,7 @@ void GuiMenu::openNetworkSettings(bool selectWifiEnable, bool selectAdhocEnable)
+@@ -5985,24 +6119,7 @@ void GuiMenu::openNetworkSettings(bool selectWifiEnable, bool selectAdhocEnable)
  	// NETWORK SERVICES
  	s->addGroup(_("NETWORK SERVICES"));
  
