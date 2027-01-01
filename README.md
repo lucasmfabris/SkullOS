@@ -10,13 +10,12 @@ portfolio project.
 - Flash with Rufus or balenaEtcher, copy BIOS and ROMs, play
 - Drop all ROMs in one folder or use your own folders
 
-Early development, tested on one R36S with display "panel 4".
+The notes of each [release](https://github.com/lucasmfabris/SkullOS/releases) say which consoles it was tested on.
 The same image is meant for every original R36S board: the console asks its display for its ID when it starts.
 If the screen stays black, hold VOLUME UP while switching on until the light turns green, then release it:
 the console restarts with the next display of the list. Clones are not supported.
-It has no Wi-Fi of its own: plug a USB adapter into the OTG port.
-The H700 version has not been tested on the devices yet.
-It also has settings for the RG34XX SP and RG SP, which have a 720x480 screen.
+The R36S has no Wi-Fi of its own: plug a USB adapter into the OTG port.
+The H700 version also has settings for the RG34XX SP and RG SP, which have a 720x480 screen. They are not tested.
 
 ## What is in this repository
 
@@ -29,6 +28,11 @@ It also has settings for the RG34XX SP and RG SP, which have a 720x480 screen.
 | [`SOURCES.md`](SOURCES.md) | How the source code of an image is provided |
 | [`REMOVALS.md`](REMOVALS.md) | Map of the ROCKNIX packages removed in SkullOS |
 | `projects/ROCKNIX/` | Device and package definitions inherited from ROCKNIX |
+
+## Download
+
+Ready-to-flash images are in [Releases](https://github.com/lucasmfabris/SkullOS/releases), one per console.
+The notes of each release say which image to use and how to flash it.
 
 ## Credits
 
