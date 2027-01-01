@@ -1,5 +1,8 @@
 The mipi-panel.dtbo included here is for the R36S with display "panel 4".
-Another display needs its own mipi-panel.dtbo in place of this one.
+The system recognises the other displays of the R36S and then ignores it.
+If the screen stays black, hold VOLUME UP while switching on until the light turns green:
+each time, the console tries the next display. The choice is kept in extlinux/extlinux.conf
+(panel_generic_dsi.panel=...). Only a display that is not in the list needs its own mipi-panel.dtbo.
 Its source is projects/ROCKNIX/devices/RK3326/packages/u-boot/sources/overlays/r36s-panel4.dts
 in https://github.com/lucasmfabris/SkullOS
 

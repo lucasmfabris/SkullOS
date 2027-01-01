@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * The other displays of the R36S.
+ *
+ * All of them are 640x480 and fit the same connector, and the number printed on
+ * the board does not say which one is inside. The generic-dsi driver asks the
+ * display for its ID at boot and takes the description that lists it here.
+ * With no match it keeps the description of the panel node, which is panel 4
+ * (see r36s-panel4.dts in the u-boot package).
+ *
+ * The IDs of panels 1, 2 and 3 are not known. They are chosen by hand: hold
+ * VOLUME UP while the console starts (choose_display in the init script).
+ *
+ * The values are the settings of each display in the device trees that came
+ * with the consoles, in the format of the generic-dsi driver.
+ */
+
+&internal_display {
+	panels {
+		/* First R36S boards (ST7703 controller). Also in the kernel driver of this controller. */
+		panel0 {
+			display-ids = [38 21 1f  83 12 f1];
+			panel_description =
+				"G size=52,70 delays=20,150,20,120,20 format=rgb888 lanes=4 flags=0xa03",
+				"M clock=50000 horizontal=640,450,70,450 vertical=480,17,5,13 default=1",
+				"I seq=b9f11283",
+				"I seq=b1000000da80",
+				"I seq=b2001370",
+				"I seq=b31010282803ff00000000",
+				"I seq=b480",
+				"I seq=b50a0a",
+				"I seq=b67f7f",
+				"I seq=b82662f063",
+				"I seq=ba338105f90e0e2000000000000000442500900a0000014f01000037",
+				"I seq=bc47",
+				"I seq=bf021100",
+				"I seq=c0737350500000125000",
+				"I seq=c153c0323277e1dddd77773333",
+				"I seq=c68200bfff00ff",
+				"I seq=c7b8000a000000",
+				"I seq=c810401e02",
+				"I seq=cc0b",
+				"I seq=e000070d37353f4144060c0d0f111012141a00070d37353f4144060c0d0f111012141a",
+				"I seq=e307070b0b0b0b00000000ff00c010",
+				"I seq=e9c810020000b0b11131232880b0b127080004020000000004020000008888ba60240888888888888888ba713518888888888800000001000000000000000000",
+				"I seq=ea970a820203070000000000008188ba17538888888888888088ba0642888888888888230000028000000000000000000000000000000000000000000000",
+				"I seq=efffff01",
+				"I seq=11 wait=c8",
+				"I seq=29 wait=32";
+		};
+
+		/* Boards printed Y02 (ST7703): panel 0 with other voltages. */
+		panel0-y02 {
+			display-ids = [35 52 02  40 00 03];
+			panel_description =
+				"G size=52,70 delays=20,150,20,120,20 format=rgb888 lanes=4 flags=0xa03",
+				"M clock=50000 horizontal=640,450,70,450 vertical=480,17,5,13 default=1",
+				"I seq=b9f11283",
+				"I seq=b1000000da80",
+				"I seq=b2001370",
+				"I seq=b31010282803ff00000000",
+				"I seq=b480",
+				"I seq=b50a0a",
+				"I seq=b68282",
+				"I seq=b82662f063",
+				"I seq=ba338105f90e0e2000000000000000442500900a0000014f01000037",
+				"I seq=bc47",
+				"I seq=bf021100",
+				"I seq=c0737350500000125000",
+				"I seq=c15300323277d1cccc77773333",
+				"I seq=c68200bfff00ff",
+				"I seq=c7b8000a000000",
+				"I seq=c810401e02",
+				"I seq=cc0b",
+				"I seq=e000070d37353f4144060c0d0f111012141a00070d37353f4144060c0d0f111012141a",
+				"I seq=e307070b0b0b0b00000000ff00c010",
+				"I seq=e9c810020000b0b11131232880b0b127080004020000000004020000008888ba60240888888888888888ba713518888888888800000001000000000000000000",
+				"I seq=ea970a820203070000000000008188ba17538888888888888088ba0642888888888888230000028000000000000000000000000000000000000000000000",
+				"I seq=efffff01",
+				"I seq=11 wait=c8",
+				"I seq=29 wait=14";
+		};
+
+		/* Unknown controller. Runs at 68.5 Hz, the only speed known to work. */
+		panel1 {
+			panel_description =
+				"G size=52,70 delays=20,150,20,120,20 format=rgb888 lanes=4 flags=0xe03",
+				"M clock=29000 horizontal=640,80,20,80 vertical=480,20,4,12 default=1",
+				"I seq=e0abba",
+				"I seq=e1baab",
+				"I seq=b1100147ff",
+				"I seq=b20c0804505014",
+				"I seq=b35612e0",
+				"I seq=b4333004",
+				"I seq=b6b0000010001000",
+				"I seq=b80512294948",
+				"I seq=b97f635245423439243e3d3c59464d3e3d3022007f635245423439243e3d3c59464d3e3d302200",
+				"I seq=c03210123422222222900490040f0000c1",
+				"I seq=c1129f8e89900490045440",
+				"I seq=c2770908890811223344871800",
+				"I seq=c3884a24241e1f120c0e10040624240202020202020202",
+				"I seq=c4090b24241e1f130d0f11050724240202020202020202",
+				"I seq=c64655",
+				"I seq=c8120031423416",
+				"I seq=ca1843",
+				"I seq=cd0e64642c166b06b3",
+				"I seq=d2e32b3808",
+				"I seq=d40001000e04440810000000",
+				"I seq=e68009ffffffffffff",
+				"I seq=f012032000ff",
+				"I seq=f303",
+				"I seq=11 wait=c8",
+				"I seq=29 wait=14";
+		};
+
+		/* NV3051D controller, with other settings than panel 4. */
+		panel2 {
+			panel_description =
+				"G size=52,70 delays=20,150,20,120,20 format=rgb888 lanes=4 flags=0xe03",
+				"M clock=29000 horizontal=640,46,2,44 vertical=480,165,2,14 default=1",
+				"M clock=29000 horizontal=640,46,2,44 vertical=480,16,2,14",
+				"I seq=ff30", "I seq=ff52", "I seq=ff01", "I seq=e300", "I seq=400a",
+				"I seq=0340", "I seq=0400", "I seq=0503", "I seq=2412", "I seq=251e",
+				"I seq=266f", "I seq=2752", "I seq=2867", "I seq=2901", "I seq=2adf",
+				"I seq=379c", "I seq=38a7", "I seq=3953", "I seq=4400", "I seq=493c",
+				"I seq=59fe", "I seq=5c00", "I seq=8020", "I seq=9177", "I seq=9277",
+				"I seq=a055", "I seq=a150", "I seq=a49c", "I seq=a702", "I seq=a801",
+				"I seq=a921", "I seq=aafc", "I seq=ab28", "I seq=ac06", "I seq=ad06",
+				"I seq=ae06", "I seq=af03", "I seq=b008", "I seq=b126", "I seq=b228",
+				"I seq=b328", "I seq=b433", "I seq=b508", "I seq=b626", "I seq=b708",
+				"I seq=b826", "I seq=ff30", "I seq=ff52", "I seq=ff02", "I seq=b00b",
+				"I seq=b116", "I seq=b217", "I seq=b32c", "I seq=b432", "I seq=b53b",
+				"I seq=b629", "I seq=b740", "I seq=b80d", "I seq=b905", "I seq=ba12",
+				"I seq=bb10", "I seq=bc12", "I seq=bd15", "I seq=be19", "I seq=bf0e",
+				"I seq=c016", "I seq=c10a", "I seq=d00c", "I seq=d117", "I seq=d214",
+				"I seq=d32e", "I seq=d432", "I seq=d53c", "I seq=d622", "I seq=d73d",
+				"I seq=d80d", "I seq=d907", "I seq=da13", "I seq=db13", "I seq=dc11",
+				"I seq=dd15", "I seq=de19", "I seq=df10", "I seq=e017", "I seq=e10a",
+				"I seq=ff30", "I seq=ff52", "I seq=ff03", "I seq=002a", "I seq=012a",
+				"I seq=022a", "I seq=032a", "I seq=0461", "I seq=0580", "I seq=06c7",
+				"I seq=0701", "I seq=0882", "I seq=0983", "I seq=302a", "I seq=312a",
+				"I seq=322a", "I seq=332a", "I seq=34a1", "I seq=35c5", "I seq=3680",
+				"I seq=3723", "I seq=4082", "I seq=4183", "I seq=4280", "I seq=4381",
+				"I seq=4455", "I seq=45e6", "I seq=46e5", "I seq=4755", "I seq=48e8",
+				"I seq=49e7", "I seq=5002", "I seq=5101", "I seq=5204", "I seq=5303",
+				"I seq=5455", "I seq=55ea", "I seq=56e9", "I seq=5755", "I seq=58ec",
+				"I seq=59eb", "I seq=7e02", "I seq=7f80", "I seq=e05a", "I seq=b100",
+				"I seq=b40e", "I seq=b50f", "I seq=b604", "I seq=b707", "I seq=b806",
+				"I seq=b905", "I seq=ba0f", "I seq=c700", "I seq=ca0e", "I seq=cb0f",
+				"I seq=cc04", "I seq=cd07", "I seq=ce06", "I seq=cf05", "I seq=d00f",
+				"I seq=810f", "I seq=840e", "I seq=850f", "I seq=8607", "I seq=8704",
+				"I seq=8805", "I seq=8906", "I seq=8a00", "I seq=970f", "I seq=9a0e",
+				"I seq=9b0f", "I seq=9c07", "I seq=9d04", "I seq=9e05", "I seq=9f06",
+				"I seq=a000", "I seq=ff30", "I seq=ff52", "I seq=ff02", "I seq=0101",
+				"I seq=02da", "I seq=03ba", "I seq=04a8", "I seq=059a", "I seq=0670",
+				"I seq=07ff", "I seq=0891", "I seq=0990", "I seq=0aff", "I seq=0b8f",
+				"I seq=0c60", "I seq=0d58", "I seq=0e48", "I seq=0f38", "I seq=102b",
+				"I seq=ff30", "I seq=ff52", "I seq=ff00", "I seq=3602", "I seq=3a70",
+				"I seq=11 wait=c8",
+				"I seq=29 wait=14";
+		};
+
+		/* NV3051D controller, with other settings than panel 4. */
+		panel3 {
+			panel_description =
+				"G size=52,70 delays=20,150,20,120,20 format=rgb888 lanes=4 flags=0xe03",
+				"M clock=29000 horizontal=640,46,2,44 vertical=480,165,2,14 default=1",
+				"M clock=29000 horizontal=640,46,2,44 vertical=480,16,2,14",
+				"I seq=ff30", "I seq=ff52", "I seq=ff01", "I seq=e300", "I seq=0400",
+				"I seq=0503", "I seq=2412", "I seq=251e", "I seq=266f", "I seq=2752",
+				"I seq=2867", "I seq=2901", "I seq=2adf", "I seq=379c", "I seq=38a7",
+				"I seq=3953", "I seq=4400", "I seq=493c", "I seq=59fe", "I seq=5c00",
+				"I seq=8020", "I seq=9177", "I seq=9277", "I seq=a055", "I seq=a150",
+				"I seq=a49c", "I seq=a702", "I seq=a801", "I seq=a921", "I seq=aafc",
+				"I seq=ab28", "I seq=ac06", "I seq=ad06", "I seq=ae06", "I seq=af03",
+				"I seq=b008", "I seq=b126", "I seq=b228", "I seq=b328", "I seq=b433",
+				"I seq=b508", "I seq=b626", "I seq=b708", "I seq=b826", "I seq=c000",
+				"I seq=c100", "I seq=c200", "I seq=ff30", "I seq=ff52", "I seq=ff02",
+				"I seq=b00b", "I seq=b116", "I seq=b217", "I seq=b32c", "I seq=b432",
+				"I seq=b53b", "I seq=b629", "I seq=b740", "I seq=b80d", "I seq=b905",
+				"I seq=ba12", "I seq=bb10", "I seq=bc12", "I seq=bd15", "I seq=be19",
+				"I seq=bf0e", "I seq=c016", "I seq=c10a", "I seq=d00c", "I seq=d117",
+				"I seq=d214", "I seq=d32e", "I seq=d432", "I seq=d53c", "I seq=d622",
+				"I seq=d73d", "I seq=d80d", "I seq=d907", "I seq=da13", "I seq=db13",
+				"I seq=dc11", "I seq=dd15", "I seq=de19", "I seq=df10", "I seq=e017",
+				"I seq=e10a", "I seq=ff30", "I seq=ff52", "I seq=ff03", "I seq=002a",
+				"I seq=012a", "I seq=022a", "I seq=032a", "I seq=0461", "I seq=0580",
+				"I seq=06c7", "I seq=0701", "I seq=0882", "I seq=0983", "I seq=302a",
+				"I seq=312a", "I seq=322a", "I seq=332a", "I seq=34a1", "I seq=35c5",
+				"I seq=3680", "I seq=3723", "I seq=4082", "I seq=4183", "I seq=4280",
+				"I seq=4381", "I seq=4455", "I seq=45e6", "I seq=46e5", "I seq=4755",
+				"I seq=48e8", "I seq=49e7", "I seq=5002", "I seq=5101", "I seq=5204",
+				"I seq=5303", "I seq=5455", "I seq=55ea", "I seq=56e9", "I seq=5755",
+				"I seq=58ec", "I seq=59eb", "I seq=7e02", "I seq=7f80", "I seq=e05a",
+				"I seq=b100", "I seq=b40e", "I seq=b50f", "I seq=b604", "I seq=b707",
+				"I seq=b806", "I seq=b905", "I seq=ba0f", "I seq=c700", "I seq=ca0e",
+				"I seq=cb0f", "I seq=cc04", "I seq=cd07", "I seq=ce06", "I seq=cf05",
+				"I seq=d00f", "I seq=810f", "I seq=840e", "I seq=850f", "I seq=8607",
+				"I seq=8704", "I seq=8805", "I seq=8906", "I seq=8a00", "I seq=970f",
+				"I seq=9a0e", "I seq=9b0f", "I seq=9c07", "I seq=9d04", "I seq=9e05",
+				"I seq=9f06", "I seq=a000", "I seq=ff30", "I seq=ff52", "I seq=ff02",
+				"I seq=0101", "I seq=02da", "I seq=03ba", "I seq=04a8", "I seq=059a",
+				"I seq=0670", "I seq=07ff", "I seq=0891", "I seq=0990", "I seq=0aff",
+				"I seq=0b8f", "I seq=0c60", "I seq=0d58", "I seq=0e48", "I seq=0f38",
+				"I seq=102b", "I seq=ff30", "I seq=ff52", "I seq=ff00", "I seq=3602",
+				"I seq=3a70",
+				"I seq=11 wait=c8",
+				"I seq=29 wait=14";
+		};
+	};
+};

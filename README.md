@@ -11,6 +11,9 @@ portfolio project.
 - Drop all ROMs in one folder or use your own folders
 
 Early development, tested on one R36S with display "panel 4".
+The same image is meant for every original R36S board: the console asks its display for its ID when it starts.
+If the screen stays black, hold VOLUME UP while switching on until the light turns green, then release it:
+the console restarts with the next display of the list. Clones are not supported.
 It has no Wi-Fi of its own: plug a USB adapter into the OTG port.
 The H700 version has not been tested on the devices yet.
 It also has settings for the RG34XX SP and RG SP, which have a 720x480 screen.
@@ -37,7 +40,9 @@ Some internal names, such as the boot partition and the scripts, still say ROCKN
 See [README.ROCKNIX.md](README.ROCKNIX.md), [LICENSE.md](LICENSE.md) and the [licenses/](licenses/) folder for the original terms.
 
 - Interface font: rainyhearts, by Camellina ([100% free](https://www.dafont.com/rainyhearts.font))
-- Settings of the R36S display: [stolen/r.nix-distribution](https://github.com/stolen/r.nix-distribution/releases/tag/panel_overlays)
+- Settings of the R36S displays: [stolen/r.nix-distribution](https://github.com/stolen/r.nix-distribution/releases/tag/panel_overlays),
+  [opendtbvault](https://github.com/andr36oid/opendtbvault) and [dArkOSRE](https://github.com/southoz/dArkOSRE-R36)
+- IDs of the R36S displays: [Gizlet OS](https://github.com/gizlet/os)
 - RetroArch assets and overlays: [libretro](https://github.com/libretro), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 ## Legal

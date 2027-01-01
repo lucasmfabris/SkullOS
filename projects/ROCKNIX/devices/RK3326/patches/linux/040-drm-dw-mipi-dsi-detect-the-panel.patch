@@ -1,0 +1,89 @@
+Ask the display for its ID before its modes are read, so that one image works
+with the different displays of the R36S. It only acts on a generic-dsi panel
+with a "panels" node in the device tree.
+
+diff --git a/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c b/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c
+index ef7be20a5..62097d9e0 100644
+--- a/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c
++++ b/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c
+@@ -245,6 +245,7 @@ struct dw_mipi_dsi {
+ 	struct drm_bridge bridge;
+ 	struct mipi_dsi_host dsi_host;
+ 	struct drm_bridge *panel_bridge;
++	struct mipi_dsi_device *detect_panel; /* ask this one for its ID */
+ 	struct device *dev;
+ 	void __iomem *base;
+ 
+@@ -339,6 +340,8 @@ static int dw_mipi_dsi_host_attach(struct mipi_dsi_host *host,
+ 
+ 	bridge->pre_enable_prev_first = true;
+ 	dsi->panel_bridge = bridge;
++	if (of_device_is_compatible(device->dev.of_node, "rocknix,generic-dsi"))
++		dsi->detect_panel = device;
+ 
+ 	drm_bridge_add(&dsi->bridge);
+ 
+@@ -351,6 +354,7 @@ static int dw_mipi_dsi_host_attach(struct mipi_dsi_host *host,
+ 	return 0;
+ 
+ err_remove_bridge:
++	dsi->detect_panel = NULL;
+ 	drm_bridge_remove(&dsi->bridge);
+ 	return ret;
+ }
+@@ -370,6 +374,7 @@ static int dw_mipi_dsi_host_detach(struct mipi_dsi_host *host,
+ 
+ 	drm_of_panel_bridge_remove(host->dev->of_node, 1, 0);
+ 
++	dsi->detect_panel = NULL;
+ 	drm_bridge_remove(&dsi->bridge);
+ 
+ 	return 0;
+@@ -1321,11 +1326,47 @@ void dw_mipi_dsi_remove(struct dw_mipi_dsi *dsi)
+ }
+ EXPORT_SYMBOL_GPL(dw_mipi_dsi_remove);
+ 
++/* In panel-generic-dsi.c */
++void generic_panel_detect(struct mipi_dsi_device *dsi);
++
++/*
++ * Let the panel driver find out which display is connected, before anything
++ * reads the modes. The commands go out in low power mode, so any mode that
++ * suits the PHY will do here: this one is from the R36S display "panel 4".
++ */
++static void dw_mipi_dsi_detect_panel(struct dw_mipi_dsi *dsi)
++{
++	static const struct drm_display_mode mode = {
++		DRM_MODE("detect", 0, 29000, 640, 686, 688, 732, 0,
++			 480, 645, 647, 661, 0, 0),
++	};
++	struct mipi_dsi_device *panel = dsi->detect_panel;
++	struct device_node *panels;
++
++	if (!panel || dw_mipi_is_dual_mode(dsi))
++		return;
++
++	panels = of_get_child_by_name(panel->dev.of_node, "panels");
++	if (!panels)
++		return;
++	of_node_put(panels);
++
++	dw_mipi_dsi_mode_set(dsi, &mode);
++	generic_panel_detect(panel);
++	dw_mipi_dsi_bridge_post_atomic_disable(&dsi->bridge, NULL);
++
++	dsi->lanes = panel->lanes;
++	dsi->format = panel->format;
++	dsi->mode_flags = panel->mode_flags;
++}
++
+ /*
+  * Bind/unbind API, used from platforms based on the component framework.
+  */
+ int dw_mipi_dsi_bind(struct dw_mipi_dsi *dsi, struct drm_encoder *encoder)
+ {
++	dw_mipi_dsi_detect_panel(dsi);
++
+ 	return drm_bridge_attach(encoder, &dsi->bridge, NULL, 0);
+ }
+ EXPORT_SYMBOL_GPL(dw_mipi_dsi_bind);

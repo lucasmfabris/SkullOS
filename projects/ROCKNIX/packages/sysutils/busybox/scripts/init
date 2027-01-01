@@ -604,6 +604,65 @@ recovery_mode() {
 }
 
 
+# The console can come with different displays, and the kernel recognises the known ones.
+# For the others, holding VOLUME UP while it starts goes to the next display of the list
+# and restarts. It works with a black screen, and the choice stays on the card.
+PANELS_NODE="/proc/device-tree/dsi@ff450000/panel@0/panels"
+EXTLINUX_CONF="/flash/extlinux/extlinux.conf"
+
+next_display() {
+  # After "auto" come the displays of the device tree, then "default" (panel 4)
+  local current=$1 first= found= name
+
+  for name in auto $(ls -d ${PANELS_NODE}/*/ | sed 's|/$||; s|.*/||') default; do
+    [ -n "${found}" ] && echo "${name}" && return
+    [ -z "${first}" ] && first=${name}
+    [ "${name}" = "${current}" ] && found=yes
+  done
+  echo "${first}"
+}
+
+choose_display() {
+  local current next led held=0
+
+  [ -d "${PANELS_NODE}" -a -f "${EXTLINUX_CONF}" ] || return
+  is_key_pressed $KEY_VOLUMEUP || return
+
+  # Only a long press counts
+  while [ ${held} -lt 20 ]; do
+    usleep 100000
+    is_key_pressed $KEY_VOLUMEUP || return
+    held=$((held+1))
+  done
+
+  current=$(sed -n 's/^ *APPEND .*panel_generic_dsi\.panel=\([^ ]*\).*/\1/p' ${EXTLINUX_CONF} | head -n 1)
+  next=$(next_display "${current:-auto}")
+  echo "Display: ${current:-auto} -> ${next}"
+
+  mount -o remount,rw /flash
+  sed 's/ panel_generic_dsi\.panel=[^ ]*//' ${EXTLINUX_CONF} >${EXTLINUX_CONF}.new
+  if [ "${next}" != "auto" ]; then
+    sed -i "s/^ *APPEND .*/& panel_generic_dsi.panel=${next}/" ${EXTLINUX_CONF}.new
+  fi
+  if grep -q "^ *APPEND " ${EXTLINUX_CONF}.new; then
+    sync
+    mv ${EXTLINUX_CONF}.new ${EXTLINUX_CONF}
+  else
+    rm -f ${EXTLINUX_CONF}.new
+  fi
+  sync
+  mount -o remount,ro /flash
+
+  # The power light turns green: time to release the button
+  led=/sys/class/leds/power
+  echo none >${led}/trigger
+  echo 0 >${led}/brightness
+  while is_key_pressed $KEY_VOLUMEUP; do
+    usleep 100000
+  done
+  do_reboot
+}
+
 force_fsck() {
   echo "Filesystem corruption has been detected!"
   echo "To prevent an automatic repair attempt continuing,"
@@ -1296,6 +1355,7 @@ for BOOT_STEP in \
     recovery_mode \
     check_disks \
     mount_flash \
+    choose_display \
     set_consolefont \
     cleanup_flash \
     update_bootmenu \

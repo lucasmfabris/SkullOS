@@ -35,6 +35,10 @@ static char *descfile = "";
 module_param(descfile,charp,0660);
 MODULE_PARM_DESC(descfile, "Panel description filename in firmware dir");
 
+static char *panel = "";
+module_param(panel, charp, 0440);
+MODULE_PARM_DESC(panel, "Name of the panel to use instead of asking the display (see the \"panels\" node)");
+
 struct generic_panel_delays {
     int prepare;
     int reset;
@@ -81,6 +85,8 @@ struct generic_panel {
 
     enum drm_panel_orientation orientation;
     bool prepared;
+
+    struct device_node *desc_node; /* holds panel_description, NULL for the panel node */
 };
 
 
@@ -298,18 +304,19 @@ int panel_description_foreach(struct mipi_dsi_device *dsi, struct generic_panel 
         //ret = of_drm_get_panel_orientation(dev->of_node, &ctx->orientation);
         const char *line;
         char * buf;
-        size_t linescnt, i;
+        struct device_node *node = ctx->desc_node ? ctx->desc_node : dev->of_node;
+        int linescnt, i;
 
-        linescnt = of_property_count_strings(dev->of_node, "panel_description");
+        linescnt = of_property_count_strings(node, "panel_description");
         if (linescnt < 1) {
-            dev_err(dev, "failed to read panel_description from device tree %ld\n", linescnt);
+            dev_err(dev, "failed to read panel_description from device tree %d\n", linescnt);
             return -1;
         }
 
         for (i = 0; i < linescnt; i++) {
-            ret = of_property_read_string_index(dev->of_node, "panel_description", i, &line);
+            ret = of_property_read_string_index(node, "panel_description", i, &line);
             if (ret < 0) {
-                dev_err(dev, "failed to read panel_description[%ld] from device tree %d\n", i, ret);
+                dev_err(dev, "failed to read panel_description[%d] from device tree %d\n", i, ret);
                 return -1;
             }
             buf = kstrdup(line, GFP_KERNEL);
@@ -318,7 +325,7 @@ int panel_description_foreach(struct mipi_dsi_device *dsi, struct generic_panel 
                 return -1;
             }
 
-            dev_dbg(dev, "desc[%ld]: %s", i, line);
+            dev_dbg(dev, "desc[%d]: %s", i, line);
             handle_line(buf, dsi, ctx);
             kfree(buf);
         }
@@ -482,6 +489,162 @@ disable_vdd:
     return ret;
 }
 
+/*
+ * One device can come with different displays. The optional "panels" node, a child
+ * of the panel node, describes the ones that are not the usual one:
+ *
+ *     panels {
+ *         some-name {
+ *             display-ids = [38 21 1f  83 12 f1]; // three bytes each
+ *             panel_description = ...;            // as in the panel node
+ *         };
+ *     };
+ */
+#define DISPLAY_ID_LEN 3
+
+static int generic_panel_use(struct generic_panel *ctx, struct device_node *node)
+{
+    struct mipi_dsi_device *dsi = to_mipi_dsi_device(ctx->dev);
+    struct generic_panel new = { .dev = ctx->dev, .desc_node = node };
+    enum mipi_dsi_pixel_format format = dsi->format;
+    unsigned long mode_flags = dsi->mode_flags;
+    unsigned int lanes = dsi->lanes;
+
+    if (load_panel_description(dsi, &new) < 0 || !new.modes || !new.iseq) {
+        dev_err(ctx->dev, "bad description of panel %pOFn, not used\n", node);
+        dsi->format = format;
+        dsi->mode_flags = mode_flags;
+        dsi->lanes = lanes;
+        return -EINVAL;
+    }
+
+    ctx->delays = new.delays;
+    ctx->size = new.size;
+    ctx->modes = new.modes;
+    ctx->iseq = new.iseq;
+    dev_info(ctx->dev, "using panel %pOFn\n", node);
+    return 0;
+}
+
+/* The panel named in the kernel command line wins over the ID of the display */
+static void generic_panel_use_named(struct generic_panel *ctx)
+{
+    struct device_node *panels, *node;
+
+    if (!*panel)
+        return;
+
+    panels = of_get_child_by_name(ctx->dev->of_node, "panels");
+    node = of_get_child_by_name(panels, panel);
+    if (node)
+        generic_panel_use(ctx, node);
+    else
+        dev_info(ctx->dev, "no panel named %s, using the default one\n", panel);
+    of_node_put(node);
+    of_node_put(panels);
+}
+
+static bool display_id_valid(const u8 *id)
+{
+    return memchr_inv(id, 0x00, DISPLAY_ID_LEN) && memchr_inv(id, 0xff, DISPLAY_ID_LEN);
+}
+
+static bool generic_panel_read_id(struct mipi_dsi_device *dsi, u8 *id)
+{
+    int i;
+
+    /* All the bytes at once... */
+    memset(id, 0, DISPLAY_ID_LEN);
+    if (mipi_dsi_set_maximum_return_packet_size(dsi, DISPLAY_ID_LEN) >= 0 &&
+        mipi_dsi_dcs_read(dsi, MIPI_DCS_GET_DISPLAY_ID, id, DISPLAY_ID_LEN) == DISPLAY_ID_LEN &&
+        display_id_valid(id) && (id[1] || id[2]))
+        return true;
+
+    /* ...or one by one: some controllers answer only the first byte above */
+    memset(id, 0, DISPLAY_ID_LEN);
+    if (mipi_dsi_set_maximum_return_packet_size(dsi, 1) < 0)
+        return false;
+    for (i = 0; i < DISPLAY_ID_LEN; i++) {
+        if (mipi_dsi_dcs_read(dsi, 0xda + i, &id[i], 1) != 1)
+            return false;
+    }
+    return display_id_valid(id);
+}
+
+static void generic_panel_use_id(struct generic_panel *ctx, struct device_node *panels, const u8 *id)
+{
+    struct device_node *node;
+    const u8 *ids;
+    int len, i;
+
+    for_each_available_child_of_node(panels, node) {
+        ids = of_get_property(node, "display-ids", &len);
+        for (i = 0; ids && i + DISPLAY_ID_LEN <= len; i += DISPLAY_ID_LEN) {
+            if (memcmp(&ids[i], id, DISPLAY_ID_LEN) == 0) {
+                generic_panel_use(ctx, node);
+                of_node_put(node);
+                return;
+            }
+        }
+    }
+    dev_info(ctx->dev, "no panel has this ID, using the default one\n");
+}
+
+/*
+ * Ask the display for its ID and use its description. The DSI host calls this with
+ * the link in command mode, before the modes of the panel are read. The display is
+ * off before and after.
+ */
+void generic_panel_detect(struct mipi_dsi_device *dsi);
+void generic_panel_detect(struct mipi_dsi_device *dsi)
+{
+    struct generic_panel *ctx = mipi_dsi_get_drvdata(dsi);
+    struct device_node *panels;
+    u8 id[DISPLAY_ID_LEN];
+    bool found;
+
+    if (*panel || *descfile)
+        return;
+
+    panels = of_get_child_by_name(ctx->dev->of_node, "panels");
+    if (!panels)
+        return;
+
+    gpiod_set_value_cansleep(ctx->reset_gpio, 1);
+    if (regulator_enable(ctx->vdd) < 0)
+        goto put_panels;
+    if (regulator_enable(ctx->iovcc) < 0)
+        goto disable_vdd;
+    if (ctx->enable_gpio) { gpiod_set_value_cansleep(ctx->enable_gpio, 1); }
+    msleep(20);
+    gpiod_set_value_cansleep(ctx->reset_gpio, 0);
+    msleep(20);
+
+    found = generic_panel_read_id(dsi, id);
+    if (!found) {
+        /* Some controllers need up to 120 ms after a reset */
+        msleep(100);
+        found = generic_panel_read_id(dsi, id);
+    }
+
+    gpiod_set_value_cansleep(ctx->reset_gpio, 1);
+    if (ctx->enable_gpio) { gpiod_set_value_cansleep(ctx->enable_gpio, 0); }
+    regulator_disable(ctx->iovcc);
+
+    if (found) {
+        dev_info(ctx->dev, "display ID %*ph\n", DISPLAY_ID_LEN, id);
+        generic_panel_use_id(ctx, panels, id);
+    } else {
+        dev_info(ctx->dev, "the display did not give its ID, using the default panel\n");
+    }
+
+disable_vdd:
+    regulator_disable(ctx->vdd);
+put_panels:
+    of_node_put(panels);
+}
+EXPORT_SYMBOL_GPL(generic_panel_detect);
+
 /* drm_display_mode template without clock as it is variable */
 static const struct drm_display_mode mode_template = { };
 
@@ -615,6 +778,8 @@ static int generic_panel_probe(struct mipi_dsi_device *dsi)
 
     if (!ctx)
         return -ENOMEM;
+
+    generic_panel_use_named(ctx);
 
     ctx->enable_gpio = devm_gpiod_get_optional(dev, "enable", GPIOD_OUT_LOW);
     if (IS_ERR(ctx->enable_gpio)) {

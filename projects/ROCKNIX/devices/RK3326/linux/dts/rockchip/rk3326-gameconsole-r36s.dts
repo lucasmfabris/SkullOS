@@ -6,6 +6,7 @@
 /dts-v1/;
 #include "rk3326-gameconsole-r3xs.dtsi"
 #include "rk3326-device-group-r36.dtsi"
+#include "rk3326-r36s-panels.dtsi"
 
 / {
 	model = "Game Console R36S";
