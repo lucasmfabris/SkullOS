@@ -330,6 +330,15 @@ if [ "${1}" = "release" ] || [ "${1}" = "mkimage" ] || [ "${1}" = "noobs" ]; the
     else
       do_mkimage
     fi
+
+    # One image per console, ready to flash. The build is good without them,
+    # so a problem here does not stop it.
+    case "${DEVICE}" in
+      H700|RK3326)
+        /usr/bin/python3 -I "${ROOT}/tools/console-images/console_images.py" --folder "${TARGET_IMG}" ||
+          echo "WARNING: could not make the images per console" >&2
+        ;;
+    esac
   fi
 
   # Cleanup release dir
