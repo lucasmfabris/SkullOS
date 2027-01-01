@@ -1,0 +1,379 @@
+Delete a game from the game list
+
+X in the game list deletes the selected game, after a question that names it
+and has "No" selected. "Delete game" in the game options does the same.
+
+All the discs of a game go together: the files that a .m3u or .cue lists, and
+the files that only differ in the disc number, "Game (Disc 1).cue" and
+"Game (Disc 2).cue". Files that another game uses, and files outside the
+folder of the system, are never deleted. Saves and save states are kept.
+---
+diff --git a/es-app/src/FileData.cpp b/es-app/src/FileData.cpp
+index cbcca0874..a6123b3d6 100644
+--- a/es-app/src/FileData.cpp
++++ b/es-app/src/FileData.cpp
+@@ -23,6 +23,7 @@
+ #include "ApiSystem.h"
+ #include <time.h>
+ #include <algorithm>
++#include <regex>
+ #include "LangParser.h"
+ #include "resources/ResourceManager.h"
+ #include "RetroAchievements.h"
+@@ -958,35 +959,122 @@ std::set<std::string> FileData::getContentFiles()
+ 	return files;
+ }
+ 
+-void FileData::deleteGameFiles()
++std::set<std::string> FileData::getAllContentFiles()
++{
++	// A .m3u file lists .cue files, which list .bin files
++	std::set<std::string> files;
++
++	for (auto file : getContentFiles())
++	{
++		file = Utils::FileSystem::getCanonicalPath(file);
++		if (!files.insert(file).second || file == mPath)
++			continue;
++
++		FileData content(PLACEHOLDER, file, getSourceFileData()->getSystem());
++		if (!Utils::FileSystem::isDirectory(file) && content.hasContentFiles())
++			for (auto sub : content.getContentFiles())
++				files.insert(Utils::FileSystem::getCanonicalPath(sub));
++	}
++
++	return files;
++}
++
++// "(Disc 1)", "[CD2]", "(Disk 1 of 2)"
++static const std::regex discNumber("[(\\[](disc|disk|disco|cd)[ _-]?[0-9]+( of [0-9]+)?[)\\]]", std::regex::icase);
++
++std::vector<FileData*> FileData::getGameDiscs()
++{
++	std::vector<FileData*> discs;
++	discs.push_back(this);
++
++	if (mType != GAME || mParent == nullptr || !getSystemEnvData()->isValidExtension(".cue"))
++		return discs;
++
++	std::string name = Utils::String::toLower(getFileName());
++	std::string key = std::regex_replace(name, discNumber, "(disc)", std::regex_constants::format_first_only);
++	if (key == name)
++		return discs;
++
++	for (auto file : mParent->getChildren())
++		if (file != this && file->getType() == GAME &&
++			std::regex_replace(Utils::String::toLower(file->getFileName()), discNumber, "(disc)", std::regex_constants::format_first_only) == key)
++			discs.push_back(file);
++
++	return discs;
++}
++
++bool FileData::deleteGameFiles()
+ {
+ 	if (mType != FileType::GAME)
+-		return;
++		return false;
+ 
+ 	std::string path = getPath();
+-	if (path.empty() || getSystemEnvData()->mStartPath == path)
+-		return;
++	std::string root = getSystemEnvData()->mStartPath;
++	if (path.empty() || root == path)
++		return false;
+ 
+-	for (auto mdd : mMetadata.getMDD())
++	if (Utils::FileSystem::isDirectory(path))
++	{
++		Utils::FileSystem::deleteDirectoryFiles(path, true);
++		return !Utils::FileSystem::exists(path, false);
++	}
++
++	auto addMedias = [](FileData* game, std::set<std::string>& files)
++	{
++		for (auto mdd : game->mMetadata.getMDD())
++		{
++			if (mdd.type != MetaDataType::MD_PATH)
++				continue;
++
++			std::string media = game->mMetadata.get(mdd.id);
++			if (!media.empty())
++				files.insert(Utils::FileSystem::getCanonicalPath(media));
++		}
++	};
++
++	std::set<std::string> files = getAllContentFiles();
++
++	// Copy protection data of a PS1 disc, next to the image
++	files.insert(Utils::FileSystem::changeExtension(path, ".sbi"));
++	for (auto file : getAllContentFiles())
++		files.insert(Utils::FileSystem::changeExtension(file, ".sbi"));
++
++	addMedias(this, files);
++
++	// Never delete a file that another game uses. The SD card does not tell upper and lower case apart.
++	std::set<std::string> used;
++	for (auto game : mSystem->getRootFolder()->getFilesRecursive(GAME))
+ 	{
+-		if (mMetadata.getType(mdd.id) != MetaDataType::MD_PATH)
++		if (game == this || game->getSourceFileData() != game)
+ 			continue;
+ 
+-		std::string path = mMetadata.get(mdd.id);
+-		if (Utils::FileSystem::exists(path) && !Utils::FileSystem::isDirectory(path))
+-			Utils::FileSystem::removeFile(mMetadata.get(mdd.id));
++		std::set<std::string> others = game->getAllContentFiles();
++		others.insert(game->getPath());
++		addMedias(game, others);
++
++		for (auto other : others)
++			used.insert(Utils::String::toLower(other));
+ 	}
+ 
+-	if (Utils::FileSystem::isDirectory(path))
++	if (!Utils::FileSystem::removeFile(path) || Utils::FileSystem::exists(path, false))
++		return false;
++
++	for (auto file : files)
+ 	{
+-		Utils::FileSystem::deleteDirectoryFiles(path, true);
+-		return;
++		// The lists come from files on the card: stay in the folder of the system
++		if (!Utils::String::startsWith(file, root + "/") || used.find(Utils::String::toLower(file)) != used.cend())
++			continue;
++
++		if (Utils::FileSystem::exists(file, false) && !Utils::FileSystem::isDirectory(file))
++			Utils::FileSystem::removeFile(file);
+ 	}
+ 
+-	Utils::FileSystem::removeFile(path);
++	// Folder of the game. It stays if something is left in it, such as a save.
++	std::string parent = Utils::FileSystem::getParent(path);
++	if (Utils::String::startsWith(parent, root + "/"))
++		Utils::FileSystem::removeDirectory(parent);
+ 
+-	for (auto contentFile : getContentFiles())
+-		Utils::FileSystem::removeFile(contentFile);
++	return true;
+ }
+ 
+ CollectionFileData::CollectionFileData(FileData* file, SystemData* system)
+diff --git a/es-app/src/FileData.h b/es-app/src/FileData.h
+index fc86cfe53..4642784cc 100644
+--- a/es-app/src/FileData.h
++++ b/es-app/src/FileData.h
+@@ -155,7 +155,11 @@ public:
+ 
+ 	void detectLanguageAndRegion(bool overWrite);
+ 
+-	void deleteGameFiles();
++	// Delete the files of the game, except the ones that other games use. Return false if the game could not be deleted.
++	bool deleteGameFiles();
++
++	// This game and the other discs of the same game, when the file names have a disc number
++	std::vector<FileData*> getGameDiscs();
+ 
+ 	void checkCrc32(bool force = false);
+ 	void checkMd5(bool force = false);
+@@ -174,6 +178,7 @@ public:
+ 
+ 	bool hasContentFiles();
+ 	std::set<std::string> getContentFiles();
++	std::set<std::string> getAllContentFiles();
+ 
+ 	void setSelectedGame();
+ 
+diff --git a/es-app/src/guis/GuiGameOptions.cpp b/es-app/src/guis/GuiGameOptions.cpp
+index d1e9857a4..1540509ba 100644
+--- a/es-app/src/guis/GuiGameOptions.cpp
++++ b/es-app/src/guis/GuiGameOptions.cpp
+@@ -248,17 +248,10 @@ GuiGameOptions::GuiGameOptions(Window* window, FileData* game) : GuiComponent(wi
+ 
+ 		if (UIModeController::getInstance()->isUIModeFull())
+ 		{
+-			mMenu.addEntry(isImageViewer ? _("DELETE ITEM") : _("DELETE GAME"), false, [this, game]
++			mMenu.addEntry(isImageViewer ? _("DELETE ITEM") : _("DELETE GAME"), false, [this, window, game]
+ 			{
+-				mWindow->pushGui(new GuiMsgBox(mWindow, _("THIS WILL DELETE THE ACTUAL GAME FILE(S)!\nARE YOU SURE?"), _("YES"),
+-					[this, game]
+-				{
+-					deleteGame(game);
+-					close();
+-				},
+-					_("NO"), nullptr));
+-
+-
++				confirmDeleteGame(window, game);
++				close();
+ 			});
+ 		}
+ 	}
+@@ -518,10 +511,43 @@ std::string GuiGameOptions::getCustomCollectionName()
+ 	return editingSystem;
+ }
+ 
+-void GuiGameOptions::deleteGame(FileData* file)
++void GuiGameOptions::confirmDeleteGame(Window* window, FileData* game)
+ {
+-	if (file->getType() != GAME)
++	if (game == nullptr || game->getType() != GAME || !UIModeController::getInstance()->isUIModeFull())
++		return;
++
++	if (ThreadedScraper::isRunning() || ThreadedHasher::isRunning())
++	{
++		window->pushGui(new GuiMsgBox(window, _("THIS FUNCTION IS DISABLED WHILE THE SCRAPER IS RUNNING")));
+ 		return;
++	}
++
++	auto discs = game->getSourceFileData()->getGameDiscs();
++
++	std::string text = Utils::String::format(_("DELETE THE GAME \"%s\"?").c_str(), game->getName().c_str());
++	if (discs.size() > 1)
++		text += "\n" + Utils::String::format(_("ALL %d DISCS OF THE GAME WILL BE DELETED.").c_str(), (int)discs.size());
++
++	text += "\n\n" + _("THE SAVES ARE KEPT, BUT THE GAME CANNOT BE RECOVERED.");
++
++	// "No" comes first, to be the selected answer
++	window->pushGui(new GuiMsgBox(window, text, _("NO"), nullptr, _("YES"), [window, discs]
++	{
++		for (auto disc : discs)
++		{
++			if (!deleteGame(disc))
++			{
++				window->pushGui(new GuiMsgBox(window, _("THE GAME COULD NOT BE DELETED. CHECK THE SD CARD."), _("OK")));
++				return;
++			}
++		}
++	}));
++}
++
++bool GuiGameOptions::deleteGame(FileData* file)
++{
++	if (file->getType() != GAME)
++		return false;
+ 
+ 	auto sourceFile = file->getSourceFileData();
+ 
+@@ -529,8 +555,12 @@ void GuiGameOptions::deleteGame(FileData* file)
+ 	if (sys->isGroupChildSystem())
+ 		sys = sys->getParentGroupSystem();
+ 
++	if (!sourceFile->deleteGameFiles())
++		return false;
++
++	auto folder = sourceFile->getParent();
++
+ 	CollectionSystemManager::get()->deleteCollectionFiles(sourceFile);
+-	sourceFile->deleteGameFiles();
+ 
+ 	auto view = ViewController::get()->getGameListView(sys, false);
+ 	if (view != nullptr)
+@@ -540,6 +570,22 @@ void GuiGameOptions::deleteGame(FileData* file)
+ 		sys->getRootFolder()->removeFromVirtualFolders(sourceFile);
+ 		delete sourceFile;
+ 	}
++
++	// Folders without games leave the list too
++	while (folder != nullptr && folder->getParent() != nullptr && folder != sys->getRootFolder() && folder->getChildren().empty())
++	{
++		auto parent = folder->getParent();
++
++		view = ViewController::get()->getGameListView(sys, false);
++		if (view != nullptr)
++			view.get()->remove(folder);
++		else
++			delete folder;
++
++		folder = parent;
++	}
++
++	return true;
+ }
+ 
+ void GuiGameOptions::openMetaDataEd()
+diff --git a/es-app/src/guis/GuiGameOptions.h b/es-app/src/guis/GuiGameOptions.h
+index 001e5f277..3feba2113 100644
+--- a/es-app/src/guis/GuiGameOptions.h
++++ b/es-app/src/guis/GuiGameOptions.h
+@@ -24,11 +24,13 @@ public:
+ 
+ 	void close();
+ 
++	static void confirmDeleteGame(Window* window, FileData* game);
++
+ 	virtual bool hitTest(int x, int y, Transform4x4f& parentTransform, std::vector<GuiComponent*>* pResult = nullptr) override;
+ 	virtual bool onMouseClick(int button, bool pressed, int x, int y);
+ 
+ private:
+-	static void deleteGame(FileData* file);
++	static bool deleteGame(FileData* file);
+ 
+ 	inline void addSaveFunc(const std::function<void()>& func) { mSaveFuncs.push_back(func); };		
+ 	void openMetaDataEd();
+diff --git a/es-app/src/views/gamelist/ISimpleGameListView.cpp b/es-app/src/views/gamelist/ISimpleGameListView.cpp
+index ae77babe0..ad7d01f41 100644
+--- a/es-app/src/views/gamelist/ISimpleGameListView.cpp
++++ b/es-app/src/views/gamelist/ISimpleGameListView.cpp
+@@ -242,6 +242,14 @@ bool ISimpleGameListView::input(InputConfig* config, Input input)
+ 		return true;
+ 	}
+ 
++	if (mXButton.isShortPressed(config, input))
++	{
++		if (getCursor() != nullptr)
++			GuiGameOptions::confirmDeleteGame(mWindow, getCursor());
++
++		return true;
++	}
++
+ 	if (config->isMappedTo(BUTTON_OK, input) || config->isMappedTo("x", input) || config->isMappedTo("y", input) || config->isMappedTo("select", input))
+ 		return true;
+ 
+@@ -650,11 +658,17 @@ std::vector<HelpPrompt> ISimpleGameListView::getHelpPrompts()
+ 	}
+ 
+ 	prompts.push_back(HelpPrompt(BUTTON_OK, _("OPEN"), [&] { launchSelectedGame(); }));
+-	prompts.push_back(HelpPrompt(BUTTON_BACK, _("BACK"), [&] { goBack(); }));
++
++	// The line has no room for every button on a 4:3 screen
++	if (Renderer::getScreenProportion() > 1.4)
++		prompts.push_back(HelpPrompt(BUTTON_BACK, _("BACK"), [&] { goBack(); }));
+ 
+ 	if (!UIModeController::getInstance()->isUIModeKid())
+ 		prompts.push_back(HelpPrompt("y", _("FAVORITE")));
+ 
++	if (UIModeController::getInstance()->isUIModeFull())
++		prompts.push_back(HelpPrompt("x", _("DELETE")));
++
+ 	return prompts;
+ }
+ 
+diff --git a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+index b44b80565..1d444bf42 100644
+--- a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
++++ b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+@@ -902,7 +902,7 @@ msgid "DELETE ITEM"
+ msgstr "APAGAR ITEM"
+ 
+ msgid "DELETE GAME"
+-msgstr "APAGAR JOGO"
++msgstr "EXCLUIR JOGO"
+ 
+ msgid ""
+ "THIS WILL DELETE THE ACTUAL GAME FILE(S)!\n"
+@@ -4902,3 +4902,15 @@ msgstr "ANALÓGICO (DUALSHOCK)"
+ msgctxt "game_options"
+ msgid "DIGITAL"
+ msgstr "DIGITAL"
++
++msgid "DELETE THE GAME \"%s\"?"
++msgstr "EXCLUIR O JOGO \"%s\"?"
++
++msgid "ALL %d DISCS OF THE GAME WILL BE DELETED."
++msgstr "OS %d DISCOS DO JOGO SERÃO EXCLUÍDOS."
++
++msgid "THE SAVES ARE KEPT, BUT THE GAME CANNOT BE RECOVERED."
++msgstr "OS SAVES FICAM, MAS O JOGO NÃO PODE SER RECUPERADO."
++
++msgid "THE GAME COULD NOT BE DELETED. CHECK THE SD CARD."
++msgstr "NÃO FOI POSSÍVEL EXCLUIR O JOGO. VERIFIQUE O CARTÃO SD."
