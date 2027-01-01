@@ -153,8 +153,8 @@ class Make(unittest.TestCase):
 
     def test_r36s_only_changes_name(self):
         self.built("SkullOS-RK3326.aarch64-20270101-a.img.gz")
-        self.assertEqual(self.make(), ["SkullOS_R36S_v.1.0_a.img.gz"])
-        self.assertEqual((self.folder / "SkullOS_R36S_v.1.0_a.img.gz").read_bytes(),
+        self.assertEqual(self.make(), ["SkullOS_R36S_v.1.0_original.img.gz"])
+        self.assertEqual((self.folder / "SkullOS_R36S_v.1.0_original.img.gz").read_bytes(),
                          (self.folder / "SkullOS-RK3326.aarch64-20270101-a.img.gz").read_bytes())
 
     def test_checksum(self):
@@ -175,6 +175,10 @@ class Make(unittest.TestCase):
     def test_nothing_built(self):
         with self.assertRaisesRegex(ci.Problem, "no built image"):
             self.make("rg35xxh")
+
+    def test_image_for_r36s_clones(self):
+        self.built("SkullOS-RK3326.aarch64-20270101-b.img.gz")
+        self.assertEqual(self.make(), ["SkullOS_R36S_v.1.0_copia.img.gz"])
 
 
 if __name__ == "__main__":
