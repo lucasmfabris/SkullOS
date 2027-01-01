@@ -1,0 +1,834 @@
+List only the discs of the running game in the in-game menu
+
+The disc options of kiosk mode showed a file browser with every file of the
+folder. They are replaced by "Change disc": one entry per disc of the running
+game. Choosing one puts it in the drive and goes back to the game.
+
+- When the content is a single image with a disc number in its name, such as
+  "Game (Disc 1).cue", the other discs are looked up in the same folder, or
+  in one folder per disc. Only one image of each disc is used: the format of
+  the running one first, then .cue, .chd, .pbp and so on, with .bin last.
+- The discs are known before a save state is loaded, so a state made on
+  disc 2 finds its disc after starting the game from disc 1 again.
+- Playlists (.m3u) and .pbp files with several discs use their own list.
+- The entry is hidden for games with one disc.
+- If a disc cannot be read, the previous one goes back in the drive.
+
+diff --git a/disk_control_interface.c b/disk_control_interface.c
+index adcc6fd..1e737a1 100644
+--- a/disk_control_interface.c
++++ b/disk_control_interface.c
+@@ -20,10 +20,16 @@
+  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  */
+ 
++#include <stdlib.h>
++
+ #include <string/stdstring.h>
+ #include <file/file_path.h>
++#include <lists/dir_list.h>
++#include <streams/file_stream.h>
+ 
+ #include <compat/strl.h>
++#include <compat/strcasestr.h>
++#include <compat/posix_string.h>
+ 
+ #include "paths.h"
+ #include "retroarch.h"
+@@ -923,3 +929,576 @@ bool disk_control_save_image_index(
+    /* Save record */
+    return disk_index_file_save(&disk_control->index_record);
+ }
++
++/*****************/
++/* Discs of game */
++/*****************/
++
++/* Image formats in order of preference. A .bin comes last: with a .cue
++ * next to it, it is only one of its tracks. */
++static const char *disk_image_exts[] = {
++   "cue", "chd", "pbp", "toc", "mdf", "img", "iso", "cbn", "bin"
++};
++
++#define DISK_NAME_MAX_NUMBER 99
++
++typedef struct
++{
++   char prefix[NAME_MAX_LENGTH]; /* Plain name before the disc number */
++   char suffix[NAME_MAX_LENGTH]; /* Plain name after it */
++   unsigned number;              /* 0 without a disc number */
++   unsigned track;               /* 0 without a track number */
++} disk_name_t;
++
++static void disk_path_trim_slash(char *path)
++{
++   size_t len = strlen(path);
++   while (len > 1 && PATH_CHAR_IS_SLASH(path[len - 1]))
++      path[--len] = '\0';
++}
++
++/* Length of the word "disc" in its usual spellings at s, otherwise 0 */
++static size_t disk_name_word_len(const char *s)
++{
++   if (!strncasecmp(s, "disco", 5))
++      return 5;
++   if (!strncasecmp(s, "disc", 4) || !strncasecmp(s, "disk", 4))
++      return 4;
++   if (!strncasecmp(s, "cd", 2))
++      return 2;
++   return 0;
++}
++
++/* Reads a number of one or two digits (or, inside brackets, a letter as in
++ * "Disc A") that ends the word. Returns the first character after it. */
++static const char *disk_name_read_number(const char *s, bool letters,
++      unsigned *number)
++{
++   if (ISDIGIT((unsigned char)*s))
++   {
++      *number    = *s++ - '0';
++      if (ISDIGIT((unsigned char)*s))
++         *number = *number * 10 + (*s++ - '0');
++   }
++   else if (letters && ISALPHA((unsigned char)*s))
++   {
++      *number    = TOLOWER((unsigned char)*s) - 'a' + 1;
++      s++;
++      if (*number > 8)
++         return NULL;
++   }
++   else
++      return NULL;
++
++   /* "Disc 1of2" */
++   if (!strncasecmp(s, "of", 2) && ISDIGIT((unsigned char)s[2]))
++      return s;
++   return (*number == 0 || ISALNUM((unsigned char)*s)) ? NULL : s;
++}
++
++/* Copies letters and digits only, in lower case and without [tags], so that
++ * names can be compared whatever their spacing and punctuation is */
++static void disk_name_plain(char *s, size_t len,
++      const char *src, const char *end)
++{
++   size_t _len = 0;
++   while (src < end && _len + 1 < len)
++   {
++      const char *close = NULL;
++      if (*src == '[' && (close = strchr(src, ']')) && close < end)
++         src      = close;
++      else if (ISALNUM((unsigned char)*src) || ((unsigned char)*src & 0x80))
++         s[_len++] = TOLOWER((unsigned char)*src);
++      src++;
++   }
++   s[_len] = '\0';
++}
++
++/* Splits "Game (USA) (Disc 2) (Track 1)" into its parts.
++ * Returns false when the name has no disc number. */
++static bool disk_name_parse(const char *path, bool is_dir, disk_name_t *out)
++{
++   char name[NAME_MAX_LENGTH];
++   const char *s         = NULL;
++   const char *tag       = NULL;
++   const char *tag_end   = NULL;
++   char *track           = NULL;
++
++   out->number           = 0;
++   out->track            = 0;
++   out->prefix[0]        = '\0';
++   out->suffix[0]        = '\0';
++
++   strlcpy(name, path_basename(path), sizeof(name));
++   if (!is_dir)
++      path_remove_extension(name);
++
++   /* The track number is not part of the name of the game */
++   if ((track = compat_strcasestr(name, "(track")))
++   {
++      char *close        = strchr(track, ')');
++      out->track         = (unsigned)strtoul(track
++            + STRLEN_CONST("(track"), NULL, 10);
++      if (close)
++         memmove(track, close + 1, strlen(close + 1) + 1);
++   }
++
++   for (s = name; *s; s++)
++   {
++      unsigned number    = 0;
++      const char *end    = NULL;
++      size_t word        = disk_name_word_len(s);
++      bool brackets      = (s > name) && (s[-1] == '(' || s[-1] == '[');
++
++      if (!word)
++         continue;
++
++      /* Only whole words, or a capital as in "GameDisc2" */
++      if (     s > name
++            && ISALPHA((unsigned char)s[-1])
++            && !(ISLOWER((unsigned char)s[-1]) && ISUPPER((unsigned char)*s)))
++         continue;
++
++      end                = s + word;
++      while (*end && strchr(" _-.#", *end))
++         end++;
++
++      if (!(end = disk_name_read_number(end, brackets, &number)))
++         continue;
++
++      /* The last one counts: "CD 1 Collection (Disc 2)" */
++      out->number        = number;
++      tag                = s;
++      tag_end            = end;
++   }
++
++   if (!tag)
++      return false;
++
++   /* "Disc 1 of 2": the total is not part of the name either */
++   s                     = tag_end;
++   while (*s == ' ' || *s == '_')
++      s++;
++   if (!strncasecmp(s, "of", 2) || !strncasecmp(s, "de", 2))
++   {
++      const char *digits = s + 2;
++      while (*digits == ' ' || *digits == '_')
++         digits++;
++      if (ISDIGIT((unsigned char)*digits))
++      {
++         while (ISDIGIT((unsigned char)*digits))
++            digits++;
++         tag_end         = digits;
++      }
++   }
++
++   /* Inside [brackets] the tag would take the text around it along */
++   if (tag > name && tag[-1] == '[')
++      tag--;
++   if (*tag_end == ']')
++      tag_end++;
++
++   disk_name_plain(out->prefix, sizeof(out->prefix), name, tag);
++   disk_name_plain(out->suffix, sizeof(out->suffix),
++         tag_end, name + strlen(name));
++   return true;
++}
++
++/* Two discs from different regions are not of the same copy of a game */
++static unsigned disk_name_regions(const char *suffix)
++{
++   static const char *regions[] = {
++      "usa", "europe", "japan", "france", "germany", "spain", "italy",
++      "brazil", "asia", "korea", "australia"
++   };
++   size_t i;
++   unsigned found = 0;
++   for (i = 0; i < ARRAY_SIZE(regions); i++)
++      if (strstr(suffix, regions[i]))
++         found   |= 1u << i;
++   return found;
++}
++
++/* A .cue sheet left behind without its tracks cannot be used */
++static bool disk_cue_has_track(const char *cue_path)
++{
++   char line[PATH_MAX_LENGTH];
++   bool found   = false;
++   RFILE *file  = filestream_open(cue_path, RETRO_VFS_FILE_ACCESS_READ,
++         RETRO_VFS_FILE_ACCESS_HINT_NONE);
++
++   if (!file)
++      return false;
++
++   while (!found && filestream_gets(file, line, sizeof(line)))
++   {
++      char track_path[PATH_MAX_LENGTH];
++      const char *name = NULL;
++      char *start      = strstr(line, "FILE ");
++      char *end        = NULL;
++
++      if (!start)
++         continue;
++
++      start           += STRLEN_CONST("FILE ");
++      while (*start == ' ')
++         start++;
++      if (*start == '"')
++         end           = strchr(++start, '"');
++      else
++         end           = strchr(start, ' ');
++      if (!end)
++         break;
++      *end             = '\0';
++
++      /* The core looks next to the sheet, whatever folder is written */
++      if ((name = strrchr(start, '\\')) || (name = strrchr(start, '/')))
++         name++;
++      else
++         name          = start;
++      fill_pathname_resolve_relative(track_path, cue_path, name,
++            sizeof(track_path));
++      if (!path_is_valid(track_path))
++         break;
++      found            = true;
++   }
++
++   filestream_close(file);
++   return found;
++}
++
++/* How good an image is for its disc: lower is better, 0 is not usable */
++static unsigned disk_image_rank(const char *path, const disk_name_t *name,
++      const disk_name_t *current, const char *current_ext)
++{
++   size_t i;
++   unsigned rank   = 0;
++   const char *ext = path_get_extension(path);
++
++   for (i = 0; i < ARRAY_SIZE(disk_image_exts); i++)
++      if (string_is_equal_noncase(ext, disk_image_exts[i]))
++         rank      = (unsigned)i + 2;
++
++   if (rank == 0)
++      return 0;
++
++   /* Any track after the first is music, not the disc */
++   if (name->track > 1)
++      return 0;
++
++   if (string_is_equal_noncase(ext, "cue") && !disk_cue_has_track(path))
++      return 0;
++
++   /* The format of the running disc is known to work */
++   if (     string_is_equal_noncase(ext, current_ext)
++         && !string_is_equal_noncase(ext, "bin")
++         && !string_is_equal_noncase(ext, "img"))
++      rank         = 1;
++
++   /* "(Disc 1) (Arcade Mode)", "(Disc 2) (Simulation Mode)": the text after
++    * the number may differ, but the same text is the better match */
++   if (!string_is_equal(name->suffix, current->suffix))
++      rank        += 100;
++
++   return rank;
++}
++
++typedef struct
++{
++   char *paths[DISK_NAME_MAX_NUMBER + 1];
++   unsigned ranks[DISK_NAME_MAX_NUMBER + 1];
++} disk_set_t;
++
++static void disk_set_offer(disk_set_t *set, unsigned number,
++      const char *path, unsigned rank)
++{
++   if (     rank == 0
++         || number > DISK_NAME_MAX_NUMBER
++         || (set->ranks[number] != 0 && set->ranks[number] <= rank))
++      return;
++   free(set->paths[number]);
++   set->paths[number] = strdup(path);
++   set->ranks[number] = rank;
++}
++
++static bool disk_name_same_game(const disk_name_t *a, const disk_name_t *b)
++{
++   return string_is_equal(a->prefix, b->prefix)
++         && disk_name_regions(a->suffix) == disk_name_regions(b->suffix);
++}
++
++/* Looks for the other discs next to the running one. Names come from
++ * dir_list_new(), which leaves out hidden files: the "._" files that macOS
++ * writes to memory cards look like images but are not. */
++static void disk_set_scan_files(disk_set_t *set, const char *dir,
++      const disk_name_t *current, const char *current_ext)
++{
++   size_t i;
++   struct string_list *list = dir_list_new(dir, NULL,
++         false, false, false, false);
++
++   if (!list)
++      return;
++
++   dir_list_sort(list, true);
++   for (i = 0; i < list->size; i++)
++   {
++      disk_name_t name;
++      const char *path = list->elems[i].data;
++      if (     disk_name_parse(path, false, &name)
++            && name.number != current->number
++            && disk_name_same_game(&name, current))
++         disk_set_offer(set, name.number, path,
++               disk_image_rank(path, &name, current, current_ext));
++   }
++   dir_list_free(list);
++}
++
++/* The same for games with one folder per disc */
++static void disk_set_scan_folders(disk_set_t *set, const char *dir,
++      const disk_name_t *current, const char *current_ext)
++{
++   size_t i, j;
++   struct string_list *dirs = dir_list_new(dir, NULL,
++         true, false, false, false);
++
++   if (!dirs)
++      return;
++
++   dir_list_sort(dirs, true);
++   for (i = 0; i < dirs->size; i++)
++   {
++      disk_name_t dir_name;
++      struct string_list *list = NULL;
++      const char *dir_path     = dirs->elems[i].data;
++
++      if (     dirs->elems[i].attr.i != RARCH_DIRECTORY
++            || !disk_name_parse(dir_path, true, &dir_name)
++            || dir_name.number == current->number
++            || !disk_name_same_game(&dir_name, current)
++            || !(list = dir_list_new(dir_path, NULL,
++                  false, false, false, false)))
++         continue;
++
++      dir_list_sort(list, true);
++      for (j = 0; j < list->size; j++)
++      {
++         disk_name_t name;
++         const char *path = list->elems[j].data;
++         /* The folder says which disc it is; a file may only agree */
++         if (     disk_name_parse(path, false, &name)
++               && name.number != dir_name.number)
++            continue;
++         strlcpy(name.suffix, dir_name.suffix, sizeof(name.suffix));
++         disk_set_offer(set, dir_name.number, path,
++               disk_image_rank(path, &name, current, current_ext));
++      }
++      dir_list_free(list);
++   }
++   dir_list_free(dirs);
++}
++
++/**
++ * disk_control_add_game_disks:
++ *
++ * Adds the other discs of the running game to the
++ * disk image list of the core, see header
++ **/
++void disk_control_add_game_disks(
++      disk_control_interface_t *disk_control)
++{
++   size_t i;
++   disk_name_t name;
++   disk_set_t set;
++   char path[PATH_MAX_LENGTH];
++   char dir[DIR_MAX_LENGTH];
++   const char *ext  = NULL;
++
++   path[0]          = '\0';
++
++   if (     !disk_control_enabled(disk_control)
++         || !disk_control_append_enabled(disk_control)
++         || !disk_control->cb.get_image_path
++         /* A playlist or a file with several discs is complete already */
++         || disk_control->cb.get_num_images() != 1
++         || !disk_control->cb.get_image_path(0, path, sizeof(path)))
++      return;
++
++   memset(&set, 0, sizeof(set));
++   ext              = path_get_extension(path);
++   fill_pathname_basedir(dir, path, sizeof(dir));
++
++   if (disk_name_parse(path, false, &name))
++      disk_set_scan_files(&set, dir, &name, ext);
++
++   /* fill_pathname_basedir() leaves a slash at the end */
++   disk_path_trim_slash(dir);
++   if (*dir && disk_name_parse(dir, true, &name))
++   {
++      char parent[DIR_MAX_LENGTH];
++      fill_pathname_basedir(parent, dir, sizeof(parent));
++      disk_set_scan_folders(&set, parent, &name, ext);
++   }
++
++   for (i = 0; i <= DISK_NAME_MAX_NUMBER; i++)
++   {
++      struct retro_game_info info = {0};
++
++      if (!set.paths[i])
++         continue;
++
++      /* The running disc stays in the drive: only new entries are written,
++       * so there is no need to open the tray */
++      info.path = set.paths[i];
++      if (     disk_control->cb.add_image_index()
++            && disk_control->cb.replace_image_index(
++                  disk_control->cb.get_num_images() - 1, &info))
++      {
++         /* The list of images is no longer the one of the content file, so
++          * the last disc is not stored: each file starts with its own disc */
++         disk_control->record_enabled = false;
++         RARCH_LOG("[Disc] Found disc %u: \"%s\".\n",
++               (unsigned)i, set.paths[i]);
++      }
++      else
++         RARCH_ERR("[Disc] Could not add \"%s\".\n", set.paths[i]);
++      free(set.paths[i]);
++   }
++}
++
++static int disk_control_game_disk_cmp(const void *a, const void *b)
++{
++   const disk_control_game_disk_t *disk_a = (const disk_control_game_disk_t*)a;
++   const disk_control_game_disk_t *disk_b = (const disk_control_game_disk_t*)b;
++   if (disk_a->number != disk_b->number)
++      return (disk_a->number < disk_b->number) ? -1 : 1;
++   return (disk_a->index < disk_b->index) ? -1 : 1;
++}
++
++/**
++ * disk_control_list_game_disks:
++ *
++ * Lists the discs of the running game, see header
++ **/
++size_t disk_control_list_game_disks(
++      disk_control_interface_t *disk_control,
++      disk_control_game_disk_t *disks, size_t max)
++{
++   size_t i;
++   size_t num       = 0;
++   size_t kept      = 0;
++   bool numbered    = true;
++   disk_name_t first;
++
++   if (!disk_control_enabled(disk_control))
++      return 0;
++
++   num              = disk_control->cb.get_num_images();
++   if (num > max)
++      num           = max;
++
++   for (i = 0; i < num; i++)
++   {
++      disk_name_t name;
++      char path[PATH_MAX_LENGTH];
++
++      path[0]         = '\0';
++      disks[i].index  = (unsigned)i;
++      disks[i].number = (unsigned)i + 1;
++
++      /* The names tell the disc numbers only if all of them do, and all
++       * are of one game. Discs inside one file share its name. */
++      if (     numbered
++            && disk_control->cb.get_image_path
++            && disk_control->cb.get_image_path((unsigned)i,
++                  path, sizeof(path)))
++      {
++         if (!disk_name_parse(path, false, &name))
++         {
++            path_basedir(path);
++            disk_path_trim_slash(path);
++            disk_name_parse(path, true, &name);
++         }
++         if (i == 0)
++            first           = name;
++         if (     name.number != 0
++               && string_is_equal(name.prefix, first.prefix))
++         {
++            disks[i].number = name.number;
++            continue;
++         }
++      }
++      numbered        = false;
++   }
++
++   if (numbered && num > 1)
++   {
++      char path_a[PATH_MAX_LENGTH];
++      char path_b[PATH_MAX_LENGTH];
++      if (     disk_control->cb.get_image_path(0, path_a, sizeof(path_a))
++            && disk_control->cb.get_image_path(1, path_b, sizeof(path_b))
++            && string_is_equal(path_a, path_b))
++         numbered     = false;
++   }
++
++   if (!numbered)
++   {
++      for (i = 0; i < num; i++)
++         disks[i].number = (unsigned)i + 1;
++      return num;
++   }
++
++   if (num > 1)
++      qsort(disks, num, sizeof(*disks), disk_control_game_disk_cmp);
++
++   /* A playlist may name one disc twice, as .cue and as .bin: keep the one
++    * in the drive, otherwise the better format */
++   for (i = 0; i < num; i++)
++   {
++      unsigned current = disk_control->cb.get_image_index();
++      if (kept > 0 && disks[kept - 1].number == disks[i].number)
++      {
++         char path_a[PATH_MAX_LENGTH];
++         char path_b[PATH_MAX_LENGTH];
++         disk_name_t none;
++         unsigned rank_a, rank_b;
++         memset(&none, 0, sizeof(none));
++         path_a[0]     = '\0';
++         path_b[0]     = '\0';
++         disk_control->cb.get_image_path(disks[kept - 1].index,
++               path_a, sizeof(path_a));
++         disk_control->cb.get_image_path(disks[i].index,
++               path_b, sizeof(path_b));
++         rank_a        = disk_image_rank(path_a, &none, &none, "");
++         rank_b        = disk_image_rank(path_b, &none, &none, "");
++         if (     disks[i].index == current
++               || (  disks[kept - 1].index != current
++                  && rank_b != 0
++                  && (rank_a == 0 || rank_b < rank_a)))
++            disks[kept - 1] = disks[i];
++      }
++      else
++         disks[kept++] = disks[i];
++   }
++   return kept;
++}
++
++/**
++ * disk_control_change_game_disk:
++ *
++ * Changes the disc of the running game, see header
++ **/
++bool disk_control_change_game_disk(
++      disk_control_interface_t *disk_control, unsigned index)
++{
++   unsigned previous = disk_control_get_image_index(disk_control);
++
++   if (disk_control_set_index(disk_control, index, false))
++      return true;
++
++   /* The drive is empty now, although the core still reports the previous
++    * disc: put that one back, so the game can go on */
++   if (disk_control_enabled(disk_control))
++      disk_control->cb.set_image_index(previous);
++   return false;
++}
+diff --git a/disk_control_interface.h b/disk_control_interface.h
+index b9bd9d0..83f18cf 100644
+--- a/disk_control_interface.h
++++ b/disk_control_interface.h
+@@ -253,6 +253,53 @@ bool disk_control_verify_initial_index(
+ bool disk_control_save_image_index(
+       disk_control_interface_t *disk_control);
+ 
++/*****************/
++/* Discs of game */
++/*****************/
++
++typedef struct
++{
++   unsigned index;  /* Position in the disk image list of the core */
++   unsigned number; /* Number of the disc, starting at 1 */
++} disk_control_game_disk_t;
++
++/**
++ * disk_control_add_game_disks:
++ *
++ * When content is a single disc image with a disc number in its name,
++ * such as "Game (Disc 1).cue", looks for the other discs of the same game
++ * in the same folder (or in one folder per disc) and adds one image of each
++ * to the disk image list of the core.
++ * NOTE: Must be called after loading content and before loading a save
++ * state, which may have been made with another disc in the drive
++ **/
++void disk_control_add_game_disks(
++      disk_control_interface_t *disk_control);
++
++/**
++ * disk_control_list_game_disks:
++ *
++ * Lists the discs of the running game, one entry per disc, sorted by number.
++ *
++ * @param disks Filled with the discs.
++ * @param max   Capacity of \c disks.
++ * @return Number of discs written.
++ **/
++size_t disk_control_list_game_disks(
++      disk_control_interface_t *disk_control,
++      disk_control_game_disk_t *disks, size_t max);
++
++/**
++ * disk_control_change_game_disk:
++ *
++ * Puts another disc in the drive. If it cannot be read, the previous one
++ * goes back in.
++ *
++ * @return true if the requested disc is in the drive
++ **/
++bool disk_control_change_game_disk(
++      disk_control_interface_t *disk_control, unsigned index);
++
+ RETRO_END_DECLS
+ 
+ #endif
+diff --git a/menu/cbs/menu_cbs_ok.c b/menu/cbs/menu_cbs_ok.c
+index e2b917d..f9acf4e 100644
+--- a/menu/cbs/menu_cbs_ok.c
++++ b/menu/cbs/menu_cbs_ok.c
+@@ -8408,6 +8408,16 @@ static int action_ok_push_dropdown_item_disk_index(const char *path,
+       audio_driver_mixer_play_menu_sound(AUDIO_MIXER_SYSTEM_SLOT_OK);
+ #endif
+ 
++   /* The list of discs in kiosk mode: changes the disc and goes back to the
++    * game, which finds the new disc as soon as the drive closes */
++   if (settings->bools.kiosk_mode_enable)
++   {
++      if (!disk_control_change_game_disk(&sys_info->disk_control,
++               (unsigned)entry_idx))
++         return -1;
++      return generic_action_ok_command(CMD_EVENT_RESUME);
++   }
++
+    /* Get disk eject state *before* toggling drive status */
+    if (sys_info)
+       disk_ejected = disk_control_get_eject_state(&sys_info->disk_control);
+@@ -11107,6 +11117,9 @@ static int menu_cbs_init_bind_ok_compare_type(menu_file_list_cbs_t *cbs,
+          case MENU_SETTING_ACTION_BACKLIGHT:
+             BIND_ACTION_OK(cbs, action_ok_backlight);
+             break;
++         case MENU_SETTING_ACTION_CHANGE_DISC:
++            BIND_ACTION_OK(cbs, action_ok_disk_index_dropdown_box_list);
++            break;
+          case MENU_SETTING_ACTION_EXIT_GAME:
+             BIND_ACTION_OK(cbs, action_ok_exit_game);
+             break;
+diff --git a/menu/cbs/menu_cbs_title.c b/menu/cbs/menu_cbs_title.c
+index 506f4b3..6a6854d 100644
+--- a/menu/cbs/menu_cbs_title.c
++++ b/menu/cbs/menu_cbs_title.c
+@@ -412,6 +412,9 @@ static int action_get_title_from_enum(
+       if (menu && menu->state_list_delete)
+          title = menu_state_list_text(MENU_STATE_LIST_TEXT_DELETE);
+    }
++   else if (e->label == MENU_ENUM_LABEL_DEFERRED_DROPDOWN_BOX_LIST_DISK_INDEX
++         && config_get_ptr()->bools.kiosk_mode_enable)
++      title = menu_state_list_text(MENU_STATE_LIST_TEXT_CHANGE_DISC);
+    switch (e->variant)
+    {
+       case TITLE_VARIANT_FILL:
+diff --git a/menu/menu_displaylist.c b/menu/menu_displaylist.c
+index 7dcfd4c..f816036 100644
+--- a/menu/menu_displaylist.c
++++ b/menu/menu_displaylist.c
+@@ -5148,7 +5148,20 @@ static int menu_displaylist_parse_load_content_settings(
+          }
+       }
+ 
+-      if ((!retroarch_ctl(RARCH_CTL_IS_DUMMY_CORE, NULL))
++      if (settings->bools.kiosk_mode_enable)
++      {
++         /* Only for games with more than one disc */
++         disk_control_game_disk_t disks[32];
++         if (disk_control_list_game_disks(&sys_info->disk_control,
++                  disks, ARRAY_SIZE(disks)) > 1)
++            if (menu_entries_append(list,
++                  menu_state_list_text(MENU_STATE_LIST_TEXT_CHANGE_DISC),
++                  "kiosk_change_disc",
++                  MSG_UNKNOWN,
++                  MENU_SETTING_ACTION_CHANGE_DISC, 0, 0, NULL))
++               count++;
++      }
++      else if ((!retroarch_ctl(RARCH_CTL_IS_DUMMY_CORE, NULL))
+             && disk_control_enabled(&sys_info->disk_control))
+          if (menu_entries_append(list,
+                msg_hash_to_str(MENU_ENUM_LABEL_VALUE_DISK_OPTIONS),
+@@ -11523,6 +11536,33 @@ unsigned menu_displaylist_build_list(
+             num_images    = disk_control_get_num_images(&sys_info->disk_control);
+             current_image = disk_control_get_image_index(&sys_info->disk_control);
+ 
++            if (config_get_ptr()->bools.kiosk_mode_enable)
++            {
++               disk_control_game_disk_t disks[32];
++               size_t j;
++               size_t num_disks = disk_control_list_game_disks(
++                     &sys_info->disk_control, disks, ARRAY_SIZE(disks));
++
++               for (j = 0; j < num_disks; j++)
++               {
++                  char text[64];
++                  bool current = (disks[j].index == current_image);
++                  snprintf(text, sizeof(text),
++                        menu_state_list_text(current
++                           ? MENU_STATE_LIST_TEXT_DISC_CURRENT
++                           : MENU_STATE_LIST_TEXT_DISC),
++                        disks[j].number);
++                  if (menu_entries_append(list, text, "",
++                           (enum msg_hash_enums)MENU_SETTING_DROPDOWN_ITEM_DISK_INDEX,
++                           MENU_SETTING_DROPDOWN_ITEM_DISK_INDEX,
++                           0, disks[j].index, NULL))
++                     count++;
++                  if (current)
++                     menu_st->selection_ptr = j;
++               }
++               break;
++            }
++
+             /* If core supports labels, index value string
+              * should be padded to maximum width (otherwise
+              * labels will be misaligned/ugly) */
+diff --git a/menu/menu_driver.c b/menu/menu_driver.c
+index 680c24f..da2008e 100644
+--- a/menu/menu_driver.c
++++ b/menu/menu_driver.c
+@@ -9725,6 +9725,12 @@ const char *menu_state_list_text(enum menu_state_list_text id)
+          return pt ? "Brilho da tela" : "Screen Brightness";
+       case MENU_STATE_LIST_TEXT_EXIT_GAME:
+          return pt ? "Sair do jogo" : "Exit Game";
++      case MENU_STATE_LIST_TEXT_CHANGE_DISC:
++         return pt ? "Trocar disco" : "Change Disc";
++      case MENU_STATE_LIST_TEXT_DISC:
++         return pt ? "Disco %u" : "Disc %u";
++      case MENU_STATE_LIST_TEXT_DISC_CURRENT:
++         return pt ? "Disco %u (atual)" : "Disc %u (current)";
+    }
+    return "";
+ }
+diff --git a/menu/menu_driver.h b/menu/menu_driver.h
+index 58b3f39..c428f5d 100644
+--- a/menu/menu_driver.h
++++ b/menu/menu_driver.h
+@@ -329,6 +329,7 @@ enum menu_settings_type
+    MENU_SETTING_ACTION_STATE_LIST_DELETE,
+    MENU_SETTING_ACTION_BACKLIGHT,
+    MENU_SETTING_ACTION_EXIT_GAME,
++   MENU_SETTING_ACTION_CHANGE_DISC,
+ 
+    MENU_SETTINGS_LAST
+ };
+@@ -517,7 +518,10 @@ enum menu_state_list_text
+    MENU_STATE_LIST_TEXT_CONFIRM_SLOT,
+    MENU_STATE_LIST_TEXT_EMPTY,
+    MENU_STATE_LIST_TEXT_BACKLIGHT,
+-   MENU_STATE_LIST_TEXT_EXIT_GAME
++   MENU_STATE_LIST_TEXT_EXIT_GAME,
++   MENU_STATE_LIST_TEXT_CHANGE_DISC,
++   MENU_STATE_LIST_TEXT_DISC,
++   MENU_STATE_LIST_TEXT_DISC_CURRENT
+ };
+ 
+ /* Wording of the entries added to the quick menu in kiosk mode */
+diff --git a/runloop.c b/runloop.c
+index e7b86ea..fb58242 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -5960,6 +5960,11 @@ static bool event_init_content(
+       return false;
+    }
+ 
++   /* The in-game menu lists the discs of the game. They have to be known
++    * before a save state is loaded, which may need another disc. */
++   if (settings->bools.kiosk_mode_enable)
++      disk_control_add_game_disks(&runloop_st->system.disk_control);
++
+    command_event_set_savestate_auto_index(settings);
+    command_event_set_replay_auto_index(settings);
+ 
