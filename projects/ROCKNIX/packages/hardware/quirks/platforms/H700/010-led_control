@@ -2,8 +2,19 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
 
+. /etc/profile.d/001-functions
+
 cat <<EOF >/storage/.config/profile.d/010-led_control
 DEVICE_LED_CONTROL="true"
 DEVICE_LED_BRIGHTNESS="false"
 DEVICE_LED_CHARGING="false"
 EOF
+
+# The interface reads the colour when it starts. Older versions had a "default"
+# colour, or none. Consoles with a ledcontrol of their own are left alone.
+if [ ! -e "/usr/lib/autostart/quirks/devices/${QUIRK_DEVICE}/bin/ledcontrol" ]; then
+  case "$(get_setting led.color)" in
+    red|green|yellow|off) ;;
+    *) set_setting led.color green ;;
+  esac
+fi
