@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
 SkullOS theme for EmulationStation, made for 640x480 screens: plain text in two
-colours. The colour set, dark or light, is chosen in the system settings.
+colours. The colour set, dark, light or gray, is chosen in the system settings.
 Font: rainyhearts by camellina. It is drawn on a 16 pixel grid, so it is only
 sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
 -->
@@ -20,6 +20,7 @@ sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
    <!-- The first one is used when nothing is chosen -->
    <include subset="colorset" name="dark">./colors/dark.xml</include>
    <include subset="colorset" name="light">./colors/light.xml</include>
+   <include subset="colorset" name="gray">./colors/gray.xml</include>
 
    <!-- Clock -->
    <view name="screen">
@@ -100,6 +101,11 @@ sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
          <at75>./battery/75.png</at75>
          <full>./battery/full.png</full>
          <incharge>./battery/charging.png</incharge>
+      </batteryIcon>
+      <!-- The same 40x20 on 720x480 screens -->
+      <batteryIcon name="batteryIcon" extra="true" if="${screen.width} == 720">
+         <pos>0.9194 0.0354</pos>
+         <size>0.05556 0.04167</size>
       </batteryIcon>
       <helpsystem name="help">
          <pos>0.005 0.917</pos>
@@ -222,7 +228,7 @@ sharp at 16, 32, 48 or 64 pixels: 0.0334, 0.0667, 0.1 or 0.1334 of the height.
          <fadePath>${fade}</fadePath>
          <cornerSize>16 16</cornerSize>
          <color>FFFFFF</color>
-         <centerColor>${background}</centerColor>
+         <centerColor>${frameTint}</centerColor>
          <scrollbarColor>${foreground}</scrollbarColor>
       </menuBackground>
       <menuText name="menutitle">

@@ -1,0 +1,40 @@
+Add gray to the theme option
+
+A third colour set in the system settings, white on dark gray, next to dark and
+light.
+
+diff --git a/es-app/src/guis/GuiMenu.cpp b/es-app/src/guis/GuiMenu.cpp
+index 284cbb6..72cf09e 100644
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -1858,11 +1858,12 @@ void GuiMenu::openSystemSettings()
+ 		PowerSaver::updateTimeouts();
+ 	});
+ 
+-	// Dark or light: one of the two colour sets of the theme
++	// Dark, light or gray: one of the colour sets of the theme
+ 	auto interfaceColors = std::make_shared<OptionListComponent<std::string>>(mWindow, _("THEME"), false);
+-	bool lightColors = Settings::getInstance()->getString("ThemeColorSet") == "light";
+-	interfaceColors->add(_("DARK"), "dark", !lightColors);
+-	interfaceColors->add(_("LIGHT"), "light", lightColors);
++	std::string colorSet = Settings::getInstance()->getString("ThemeColorSet");
++	interfaceColors->add(_("DARK"), "dark", colorSet != "light" && colorSet != "gray");
++	interfaceColors->add(_("LIGHT"), "light", colorSet == "light");
++	interfaceColors->add(_("GRAY"), "gray", colorSet == "gray");
+ 	s->addWithLabel(_("THEME"), interfaceColors);
+ 	s->addSaveFunc([s, interfaceColors]
+ 	{
+diff --git a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+index 42a5f81..135ec85 100644
+--- a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
++++ b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+@@ -4841,6 +4841,9 @@ msgstr "ESCURO"
+ msgid "LIGHT"
+ msgstr "CLARO"
+ 
++msgid "GRAY"
++msgstr "CINZA"
++
+ msgid "TURN LED OFF"
+ msgstr "DESLIGAR LED"
+ 

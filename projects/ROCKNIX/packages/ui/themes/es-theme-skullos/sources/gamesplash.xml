@@ -3,6 +3,7 @@
 
    <include subset="colorset" name="dark">./colors/dark.xml</include>
    <include subset="colorset" name="light">./colors/light.xml</include>
+   <include subset="colorset" name="gray">./colors/gray.xml</include>
 
    <!-- Loading screen -->
    <view name="splash">

@@ -1,0 +1,14 @@
+<theme>
+   <formatVersion>7</formatVersion>
+
+   <!-- White on dark grey -->
+   <variables>
+      <background>2E2E2E</background>
+      <foreground>FFFFFF</foreground>
+      <fade>./art/fade-gray.png</fade>
+      <frame>frame-gray.png</frame>
+      <!-- Multiplies the middle of the frame, which is dark grey already. Not FFFFFF:
+           the menu hides a selection bar of exactly this colour. -->
+      <frameTint>FEFEFE</frameTint>
+   </variables>
+</theme>

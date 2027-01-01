@@ -4,7 +4,7 @@ PKG_NAME="es-theme-skullos"
 PKG_LICENSE="CUSTOM"
 PKG_SITE="https://github.com/lucasmfabris/SkullOS"
 PKG_DEPENDS_TARGET="toolchain"
-PKG_LONGDESC="SkullOS theme: white text on black, or dark gray on white"
+PKG_LONGDESC="SkullOS theme: white text on black, dark gray on white, or white on dark gray"
 PKG_TOOLCHAIN="manual"
 
 makeinstall_target() {

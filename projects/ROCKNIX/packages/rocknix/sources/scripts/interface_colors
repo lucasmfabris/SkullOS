@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Gives the messages shown over the menus and games the colours of the theme
-# chosen in the system settings: white on black, or dark grey on white.
+# chosen in the system settings: white on black, dark grey on white, or white on
+# dark grey.
 
 # Minimal OS variable loading for performance
 . /etc/profile.d/001-functions
@@ -14,6 +15,10 @@ if grep -qs 'name="ThemeColorSet" value="light"' "${ES_CONF}"
 then
   TEXT="#525252"
   BACKGROUND="#ffffff"
+elif grep -qs 'name="ThemeColorSet" value="gray"' "${ES_CONF}"
+then
+  TEXT="#ffffff"
+  BACKGROUND="#2e2e2e"
 else
   TEXT="#ffffff"
   BACKGROUND="#000000"

@@ -23,6 +23,12 @@ if [ -f /etc/swap.conf ]; then
     . /etc/swap.conf
 fi
 
+# Consoles with 512 MB: compressed swap in RAM, unless the user chose a size.
+# The limit is below 1 GB because the kernel reports less than the installed size.
+if [ "$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -lt 768 ] && [ "${ZRAM_SIZE:-0}" = "0" ]; then
+    ZRAM_SIZE="50%"
+fi
+
 # C. Load User Overrides (Partial Config Support)
 if [ -f /storage/.config/swap.conf ]; then
     . /storage/.config/swap.conf

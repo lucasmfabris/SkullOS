@@ -7,5 +7,6 @@
       <foreground>FFFFFF</foreground>
       <fade>:/scroll_gradient.png</fade>
       <frame>frame.png</frame>
+      <frameTint>000000</frameTint>
    </variables>
 </theme>

@@ -1,0 +1,139 @@
+Add gray colours to the in-game menu
+
+The "gray" colours of the menu are white on dark gray (#2E2E2E). The messages over
+the game use the same pair while they are selected.
+
+diff --git a/gfx/gfx_widgets.c b/gfx/gfx_widgets.c
+index 387a707..e9a7c51 100644
+--- a/gfx/gfx_widgets.c
++++ b/gfx/gfx_widgets.c
+@@ -1660,6 +1660,12 @@ bool gfx_widgets_light_theme(void)
+          config_get_ptr()->arrays.menu_ozone_color_theme, "gray_light");
+ }
+ 
++bool gfx_widgets_gray_theme(void)
++{
++   return string_is_equal(
++         config_get_ptr()->arrays.menu_ozone_color_theme, "gray");
++}
++
+ void gfx_widgets_set_rgb(float *color, unsigned rgb)
+ {
+    size_t i;
+diff --git a/gfx/gfx_widgets.h b/gfx/gfx_widgets.h
+index 097e89b..7f0236a 100644
+--- a/gfx/gfx_widgets.h
++++ b/gfx/gfx_widgets.h
+@@ -62,15 +62,18 @@
+ #define ICON_COLOR_BLUE   0xFFFFFF
+ #define ICON_COLOR_YELLOW 0xFFFFFF
+ 
+-/* Messages follow the light theme of the menu: dark gray on white */
++/* Messages follow the theme of the menu: dark gray on white, or white on dark gray */
+ #define TEXT_COLOR_MSG    (gfx_widgets_light_theme() ? 0x525252FF : TEXT_COLOR_INFO)
+-#define BG_COLOR_MSG      (gfx_widgets_light_theme() ? 0xFFFFFF : BG_COLOR_DEFAULT)
+-#define BG_COLOR_MSG_BAR  (gfx_widgets_light_theme() ? 0xD0D0D0 : BG_COLOR_PROGRESS)
++#define BG_COLOR_MSG      (gfx_widgets_light_theme() ? 0xFFFFFF : \
++      gfx_widgets_gray_theme() ? 0x2E2E2E : BG_COLOR_DEFAULT)
++#define BG_COLOR_MSG_BAR  (gfx_widgets_light_theme() ? 0xD0D0D0 : \
++      gfx_widgets_gray_theme() ? 0x808080 : BG_COLOR_PROGRESS)
+ #define ICON_COLOR_MSG    (gfx_widgets_light_theme() ? 0x525252 : BG_COLOR_MARGIN)
+ 
+ RETRO_BEGIN_DECLS
+ 
+ bool gfx_widgets_light_theme(void);
++bool gfx_widgets_gray_theme(void);
+ 
+ /* Changes the color and keeps the alpha */
+ void gfx_widgets_set_rgb(float *color, unsigned rgb);
+diff --git a/menu/drivers/ozone.c b/menu/drivers/ozone.c
+index 2fb6b5f..35b9366 100644
+--- a/menu/drivers/ozone.c
++++ b/menu/drivers/ozone.c
+@@ -977,6 +977,9 @@ static const float ozone_sidebar_background_gray_dark[16]                   =
+ static const float ozone_sidebar_background_gray_light[16]                  =
+    COLOR_HEX_TO_FLOAT(0xFFFFFF, 0.0f);
+ 
++static const float ozone_sidebar_background_gray[16]                        =
++   COLOR_HEX_TO_FLOAT(0x2E2E2E, 0.0f);
++
+ static const float ozone_sidebar_background_light[16]                       = {
+    0.94f, 0.94f, 0.94f, 1.00f,
+    0.94f, 0.94f, 0.94f, 1.00f,
+@@ -1069,6 +1072,9 @@ static const float ozone_background_libretro_running_gray_dark[16]          =
+ static const float ozone_background_libretro_running_gray_light[16]         =
+    COLOR_HEX_TO_FLOAT(0xFFFFFF, 1.0f);
+ 
++static const float ozone_background_libretro_running_gray[16]               =
++   COLOR_HEX_TO_FLOAT(0x2E2E2E, 1.0f);
++
+ static const float ozone_background_libretro_running_light[16]              = {
+    0.690f, 0.690f, 0.690f, 0.75f,
+    0.690f, 0.690f, 0.690f, 0.75f,
+@@ -1692,6 +1698,45 @@ static ozone_theme_t ozone_theme_gray_light = {
+    NULL,                                                 /* name */
+ };
+ 
++static ozone_theme_t ozone_theme_gray = {
++   /* Background color */
++   COLOR_HEX_TO_FLOAT(0x2E2E2E, 1.0f),                   /* background */
++   ozone_background_libretro_running_gray,               /* background_libretro_running */
++
++   /* Float colors for quads and icons */
++   COLOR_HEX_TO_FLOAT(0x000000, 0.0f),                   /* header_footer_separator */
++   COLOR_HEX_TO_FLOAT(0xFFFFFF, 1.0f),                   /* text */
++   COLOR_HEX_TO_FLOAT(0x2E2E2E, 1.0f),                   /* selection */
++   COLOR_HEX_TO_FLOAT(0xFFFFFF, 1.0f),                   /* selection_border */
++   COLOR_HEX_TO_FLOAT(0x2E2E2E, 1.0f),                   /* entries_border */
++   COLOR_HEX_TO_FLOAT(0xFFFFFF, 1.0f),                   /* entries_icon */
++   COLOR_HEX_TO_FLOAT(0xFFFFFF, 1.0f),                   /* text_selected */
++   COLOR_HEX_TO_FLOAT(0x2E2E2E, 1.0f),                   /* message_background */
++
++   /* RGBA colors for text */
++   0xFFFFFFFF,                                           /* text_rgba */
++   0xFFFFFFFF,                                           /* text_sidebar_rgba */
++   0xFFFFFFFF,                                           /* text_selected_rgba */
++   0xFFFFFFFF,                                           /* text_sublabel_rgba */
++
++   /* Screensaver 'tint' (RGB24) */
++   0xFFFFFF,                                             /* screensaver_tint */
++
++   /* Sidebar color */
++   ozone_sidebar_background_gray,                        /* sidebar_background */
++   ozone_sidebar_background_gray,                        /* sidebar_top_gradient */
++   ozone_sidebar_background_gray,                        /* sidebar_bottom_gradient */
++
++   /* Fancy cursor colors */
++   ozone_border_white,                                   /* cursor_border_0 */
++   ozone_border_white,                                   /* cursor_border_1 */
++
++   {0},                                                  /* textures */
++
++   /* No theme assets */
++   NULL,                                                 /* name */
++};
++
+ static ozone_theme_t ozone_theme_purple_rain = {
+    /* Background color */
+    COLOR_HEX_TO_FLOAT(0x160021, 1.0f),                   /* background */
+@@ -1785,6 +1830,7 @@ static ozone_theme_t *ozone_themes[] = {
+    &ozone_theme_purple_rain,
+    &ozone_theme_selenium,
+    &ozone_theme_evergarden,
++   &ozone_theme_gray,
+ };
+ 
+ /* Forward declarations */
+diff --git a/menu/drivers/ozone_color_themes.h b/menu/drivers/ozone_color_themes.h
+index d6cd98b..6af88e0 100644
+--- a/menu/drivers/ozone_color_themes.h
++++ b/menu/drivers/ozone_color_themes.h
+@@ -43,6 +43,7 @@
+    X("gray_light",         ozone_theme_gray_light,         MENU_ENUM_LABEL_VALUE_OZONE_COLOR_THEME_GRAY_LIGHT) \
+    X("purple_rain",        ozone_theme_purple_rain,        MENU_ENUM_LABEL_VALUE_OZONE_COLOR_THEME_PURPLE_RAIN) \
+    X("selenium",           ozone_theme_selenium,           MENU_ENUM_LABEL_VALUE_OZONE_COLOR_THEME_SELENIUM) \
+-   X("evergarden",         ozone_theme_evergarden,         MENU_ENUM_LABEL_VALUE_OZONE_COLOR_THEME_EVERGARDEN)
++   X("evergarden",         ozone_theme_evergarden,         MENU_ENUM_LABEL_VALUE_OZONE_COLOR_THEME_EVERGARDEN) \
++   X("gray",               ozone_theme_gray,               MENU_ENUM_LABEL_VALUE_OZONE_COLOR_THEME_GRAY_DARK)
+ 
+ #endif

@@ -17,7 +17,7 @@ image is available: the files `SkullOS-<version>-sources.tar.*`. They contain:
 ## Build
 
 Put the content of `packages/` in the `sources/` folder of the repository and run
-`make docker-RK3326` (R36S) or `make docker-H700` (RG40XX H). Packages written in Go or Rust also download their modules,
+`make docker-RK3326` (R36S) or `make docker-H700` (RG40XX H, RG35XX H and SP). Packages written in Go or Rust also download their modules,
 at the versions fixed in their own source code.
 
 ## Programs without source code
@@ -33,4 +33,4 @@ After building an image from a commit, run:
 
     scripts/source_bundle RK3326
 
-Use `H700` instead of `RK3326` for the RG40XX H.
+Use `H700` instead of `RK3326` for the H700 consoles.

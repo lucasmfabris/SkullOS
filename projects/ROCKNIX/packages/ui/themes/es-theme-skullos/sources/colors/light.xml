@@ -7,5 +7,6 @@
       <foreground>525252</foreground>
       <fade>./art/fade-light.png</fade>
       <frame>frame-light.png</frame>
+      <frameTint>FFFFFF</frameTint>
    </variables>
 </theme>

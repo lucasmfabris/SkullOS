@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# The Menu button opens the in-game menu when it is released alone, also after
+# a volume button was pressed with it. Brightness therefore uses Select + volume.
+cat <<EOF >/storage/.config/profile.d/050-modifiers
+DEVICE_FUNC_KEYA_MODIFIER="BTN_SELECT"
+DEVICE_FUNC_KEYB_MODIFIER="BTN_START"
+EOF

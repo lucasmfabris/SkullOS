@@ -443,6 +443,9 @@ function set_menu_colors() {
     if grep -qs 'name="ThemeColorSet" value="light"' "${ES_CONF}"
     then
         add_setting "none" "ozone_menu_color_theme" "gray_light"
+    elif grep -qs 'name="ThemeColorSet" value="gray"' "${ES_CONF}"
+    then
+        add_setting "none" "ozone_menu_color_theme" "gray"
     else
         add_setting "none" "ozone_menu_color_theme" "gray_dark"
     fi
@@ -450,6 +453,19 @@ function set_menu_colors() {
 
 function set_fps() {
     add_setting "showFPS" "fps_show"
+}
+
+function set_menu_scale() {
+    ### RetroArch scales its menu by the screen diagonal. These screens are wider
+    ### than 640x480 with the same height, so reduce it by 800/865 to keep the
+    ### text at the size where the pixel font is sharp.
+    case "${QUIRK_DEVICE}" in
+        "Anbernic RG34XX-SP"|"Anbernic RG-SP")
+            ### 720x480
+            add_setting "none" "menu_scale_factor" "1.756600"
+            add_setting "none" "menu_widget_scale_factor" "1.386800"
+            ;;
+    esac
 }
 
 function set_config_save() {
@@ -1391,6 +1407,7 @@ flush_settings
 
 set_ra_menudriver &
 set_menu_colors &
+set_menu_scale &
 set_config_save &
 set_fps &
 set_cheevos &
