@@ -2,67 +2,47 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2024 JELOS (https://github.com/JustEnoughLinuxOS)
 
+# Colour of the power LED. It has a red and a green light. Both together give
+# yellow. The interface stores the colour in led.color.
+
 # Minimal OS variable loading for performance
 . /etc/profile.d/001-functions
 
-LED_PATH="/sys/class/leds"
+LEDS="${LED_PATH:-/sys/class/leds}"
+DEFAULT="green"
 
-function led_state() {
-  echo ${2} >${LED_PATH}/${1}/brightness
+# lights <red> <green>
+lights() {
+  echo "${1}" >"${LEDS}/red:status/brightness"
+  echo "${2}" >"${LEDS}/green:power/brightness"
 }
 
-function led_off() {
-    led_state green\:power 0
-    led_state red\:status 0
-}
-
-function led_red() {
-    led_off
-    led_state red\:status 1
-}
-
-function led_green() {
-    led_off
-    led_state green\:power 1
+show() {
+  case ${1} in
+    red)    lights 1 0 ;;
+    yellow) lights 1 1 ;;
+    off)    lights 0 0 ;;
+    *)      lights 0 1 ;;
+  esac
 }
 
 case ${1} in
-  green)
-    led_green
-    set_setting led.color ${1}
-  ;;
-  red)
-    led_red
-    set_setting led.color ${1}
-  ;;
-  off)
-    led_off
-    set_setting led.color ${1}
-  ;;
-  default)
-    del_setting led.color
-    led_green
-  ;;
-  brightness)
-    set_setting led.brightness ${2}
-    ledcontrol $(get_setting led.color)
-  ;;
   poweroff)
-    led_off
+    # Sleep, shutdown and the dark half of a low battery blink
+    show off
   ;;
   list)
-cat <<EOF
-default
-off
-green
-red
-EOF
+    printf '%s\n' red green yellow off
+  ;;
+  "")
+    # Start of the powerstate service and resume from sleep
+    COLOR="$(get_setting led.color)"
+    show "${COLOR:-${DEFAULT}}"
+  ;;
+  charging|discharging|brightness)
   ;;
   *)
-    COLOR=$(get_setting led.color)
-    if [ ! -z "${COLOR}" ]
-    then
-      ledcontrol ${COLOR}
-    fi
+    # Not stored here: a low battery blink also uses this
+    show "${1}"
   ;;
 esac

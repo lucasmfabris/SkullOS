@@ -7,15 +7,23 @@
 # colour for each stick are off.
 rm -f /storage/.config/profile.d/010-analog_sticks_led_control
 
+# DEVICE_LED_MODES shows the effects and the brightness in percent below the
+# colour. DEVICE_LED_BRIGHTNESS is the older option with three levels.
 cat <<EOF >/storage/.config/profile.d/010-led_control
 DEVICE_LED_CONTROL="true"
-DEVICE_LED_BRIGHTNESS="true"
+DEVICE_LED_MODES="true"
+DEVICE_LED_BRIGHTNESS="false"
 DEVICE_LED_CHARGING="false"
 EOF
 
-# The interface reads these settings when it starts. Older versions also had a
-# "custom" colour.
-[ -n "$(get_setting led.brightness)" ] || set_setting led.brightness mid
+# The interface reads these settings when it starts. Older versions had three
+# brightness levels and a "custom" colour.
+case "$(get_setting led.brightness)" in
+  max)    set_setting led.brightness 100 ;;
+  min)    set_setting led.brightness 20 ;;
+  ""|mid) set_setting led.brightness 50 ;;
+esac
+[ -n "$(get_setting led.mode)" ] || set_setting led.mode static
 for KEY in led.color led.color.last; do
   [ "$(get_setting ${KEY})" != "custom" ] || set_setting ${KEY} red
 done

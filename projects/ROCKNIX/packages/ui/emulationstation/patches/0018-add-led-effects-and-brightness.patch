@@ -1,0 +1,80 @@
+Add the LED effects and brightness to the system settings
+
+Two rows below the LED colour, on consoles that set DEVICE_LED_MODES: the effect
+and the brightness in steps of ten percent. ledcontrol reads both settings, and
+each change shows at once.
+
+diff --git a/es-app/src/guis/GuiMenu.cpp b/es-app/src/guis/GuiMenu.cpp
+index 72cf09e..9f5cb9f 100644
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -1934,6 +1934,46 @@ void GuiMenu::openSystemSettings()
+ 		}
+ 		else
+ 			optionsColors->setSelectedChangedCallback(applyColor);
++
++		if (Utils::Platform::GetEnv("DEVICE_LED_MODES") == "true")
++		{
++			// Each change shows at once. With the LED off, it stays off.
++			auto applySetting = [](const std::string& key, const std::string& value)
++			{
++				SystemConf::getInstance()->set(key, value);
++				SystemConf::getInstance()->saveSystemConf();
++				Utils::Platform::runSystemCommand("/usr/bin/sh -lc /usr/bin/ledcontrol", "", nullptr);
++			};
++
++			const std::vector<std::pair<std::string, std::string>> modes =
++			{
++				{ "static", _("STATIC") },
++				{ "breath-fast", _("BREATHING (FAST)") },
++				{ "breath-medium", _("BREATHING (MEDIUM)") },
++				{ "breath-slow", _("BREATHING (SLOW)") },
++				{ "rainbow", _("RAINBOW") },
++				{ "rainbow-multi", _("RAINBOW (MULTICOLOR)") }
++			};
++			std::string selectedMode = SystemConf::getInstance()->get("led.mode");
++			if (std::none_of(modes.cbegin(), modes.cend(), [selectedMode](const std::pair<std::string, std::string>& it) { return it.first == selectedMode; }))
++				selectedMode = "static";
++
++			auto optionsModes = std::make_shared<OptionListComponent<std::string>>(mWindow, _("LED MODE"), false);
++			for (const auto& mode : modes)
++				optionsModes->add(mode.second, mode.first, mode.first == selectedMode);
++			s->addWithLabel(_("LED MODE"), optionsModes);
++			optionsModes->setSelectedChangedCallback([applySetting](const std::string& mode) { applySetting("led.mode", mode); });
++
++			// Steps of ten. Any other value, set by hand, shows as the nearest step.
++			int brightness = Utils::String::toInteger(SystemConf::getInstance()->get("led.brightness"));
++			brightness = brightness <= 0 ? 50 : std::max(10, std::min(100, (brightness + 5) / 10 * 10));
++
++			auto optionsBrightness = std::make_shared<OptionListComponent<std::string>>(mWindow, _("LED BRIGHTNESS"), false);
++			for (int value = 10; value <= 100; value += 10)
++				optionsBrightness->add(std::to_string(value) + "%", std::to_string(value), value == brightness);
++			s->addWithLabel(_("LED BRIGHTNESS"), optionsBrightness);
++			optionsBrightness->setSelectedChangedCallback([applySetting](const std::string& value) { applySetting("led.brightness", value); });
++		}
+ 	}
+ 
+ 	if (Utils::Platform::GetEnv("DEVICE_DTB_SWITCH") == "true"){
+diff --git a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+index 135ec85..34b156e 100644
+--- a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
++++ b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+@@ -4847,6 +4847,18 @@ msgstr "CINZA"
+ msgid "TURN LED OFF"
+ msgstr "DESLIGAR LED"
+ 
++msgid "BREATHING (FAST)"
++msgstr "RESPIRAÇÃO (RÁPIDA)"
++
++msgid "BREATHING (MEDIUM)"
++msgstr "RESPIRAÇÃO (MÉDIA)"
++
++msgid "BREATHING (SLOW)"
++msgstr "RESPIRAÇÃO (LENTA)"
++
++msgid "RAINBOW (MULTICOLOR)"
++msgstr "ARCO-ÍRIS (VÁRIAS CORES)"
++
+ msgctxt "game_options"
+ msgid "CONTROLLER TYPE"
+ msgstr "TIPO DE CONTROLE"

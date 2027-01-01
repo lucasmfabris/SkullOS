@@ -1,0 +1,218 @@
+Move Bluetooth to the main menu on consoles that have it built in
+
+On the H700 consoles the switch, the pairing and the list of devices are a menu
+of their own, and the controller settings no longer have them. The other
+consoles keep Bluetooth in the controller settings. It goes after the patch that
+adds the Wi-Fi menu, as its entry comes right after that one.
+
+diff --git a/es-app/src/guis/GuiControllersSettings.cpp b/es-app/src/guis/GuiControllersSettings.cpp
+index 4b78533..46024d6 100644
+--- a/es-app/src/guis/GuiControllersSettings.cpp
++++ b/es-app/src/guis/GuiControllersSettings.cpp
+@@ -47,7 +47,88 @@ struct hotkeyTargetDefinition
+ 
+ std::string GuiControllersSettings::getControllersSettingsLabel()
+ {
+-	return controllers_settings_label;
++	return hasBluetoothMenu() ? gettext_controllers_settings : controllers_settings_label;
++}
++
++// The Anbernic consoles have Bluetooth built in, so there it is an entry of the main menu.
++// The others keep it in the controller settings.
++bool GuiControllersSettings::hasBluetoothMenu()
++{
++	return Utils::Platform::GetEnv("HW_DEVICE") == "H700" && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::BLUETOOTH);
++}
++
++void GuiControllersSettings::openBluetoothSettings(Window* wnd)
++{
++	auto s = new GuiSettings(wnd, _("BLUETOOTH").c_str());
++	addBluetoothOptions(wnd, s, false, [wnd] { openBluetoothSettings(wnd); });
++	wnd->pushGui(s);
++}
++
++// "reopen" shows the menu again after the switch changes, as its other entries depend on it
++void GuiControllersSettings::addBluetoothOptions(Window* window, GuiSettings* s, bool selectSwitch, const std::function<void()>& reopen)
++{
++#if defined(BATOCERA) || defined(ROCKNIX)
++	// Bluetooth enable
++	bool baseBtEnabled = SystemConf::getInstance()->getBool("controllers.bluetooth.enabled");
++	auto enable_bt = std::make_shared<SwitchComponent>(window);
++	enable_bt->setState(baseBtEnabled);
++	s->addWithLabel(_("ENABLE BLUETOOTH"), enable_bt, selectSwitch);
++	enable_bt->setOnChangedCallback([s, enable_bt, baseBtEnabled, reopen]
++	{
++		bool btEnabled = enable_bt->getState();
++		if (btEnabled != baseBtEnabled)
++		{
++			SystemConf::getInstance()->setBool("controllers.bluetooth.enabled", btEnabled);
++			SystemConf::getInstance()->saveSystemConf();
++			if (btEnabled)
++				ApiSystem::getInstance()->enableBluetooth();
++			else
++				ApiSystem::getInstance()->disableBluetooth();
++
++			// Deleting the menu also deletes this function and what it holds
++			auto reopenMenu = reopen;
++			delete s;
++			reopenMenu();
++		}
++	});
++
++	s->addSaveFunc([enable_bt]
++	{
++		bool btEnabled = enable_bt->getState();
++		if (btEnabled != SystemConf::getInstance()->getBool("controllers.bluetooth.enabled"))
++		{
++			SystemConf::getInstance()->setBool("controllers.bluetooth.enabled", btEnabled);
++			SystemConf::getInstance()->saveSystemConf();
++			if (btEnabled)
++				ApiSystem::getInstance()->enableBluetooth();
++			else
++				ApiSystem::getInstance()->disableBluetooth();
++		}
++	});
++
++	if (baseBtEnabled)
++	{
++#endif
++
++	// PAIR A BLUETOOTH CONTROLLER
++	s->addEntry(_("PAIR BLUETOOTH PADS AUTOMATICALLY"), false, [window] { ThreadedBluetooth::start(window); });
++
++#if defined(BATOCERA) || defined(ROCKNIX) || defined(WIN32)
++	// PAIR A BLUETOOTH CONTROLLER OR BT AUDIO DEVICE
++	s->addEntry(_("PAIR A BLUETOOTH DEVICE MANUALLY"), false, [window]
++	{
++		if (ThreadedBluetooth::isRunning())
++			window->pushGui(new GuiMsgBox(window, _("BLUETOOTH SCAN IS ALREADY RUNNING.")));
++		else
++			window->pushGui(new GuiBluetoothPair(window));
++	});
++#endif
++	// FORGET BLUETOOTH CONTROLLERS OR BT AUDIO DEVICES
++	s->addEntry(_("BLUETOOTH DEVICE LIST"), false, [window] { window->pushGui(new GuiBluetoothDevices(window)); });
++
++#if defined(BATOCERA) || defined(ROCKNIX)
++	}
++#endif
+ }
+ 
+ void GuiControllersSettings::openControllersSettings(Window* wnd, int autoSel)
+@@ -55,7 +136,7 @@ void GuiControllersSettings::openControllersSettings(Window* wnd, int autoSel)
+ 	wnd->pushGui(new GuiControllersSettings(wnd, autoSel));
+ }
+ 
+-GuiControllersSettings::GuiControllersSettings(Window* wnd, int autoSel) : GuiSettings(wnd, controllers_settings_label.c_str())
++GuiControllersSettings::GuiControllersSettings(Window* wnd, int autoSel) : GuiSettings(wnd, getControllersSettingsLabel().c_str())
+ {
+ 	Window* window = mWindow;
+ 
+@@ -125,71 +206,10 @@ GuiControllersSettings::GuiControllersSettings(Window* wnd, int autoSel) : GuiSe
+ 	if (steamdeckguns_menu)
+ 		addEntry(_("STEAMDECK MOUSE/GUN SETTINGS"), true, [this] { openControllersSpecificSettings_steamdeckgun(); });
+ 
+-	if (ApiSystem::getInstance()->isScriptingSupported(ApiSystem::BLUETOOTH))
++	if (!hasBluetoothMenu() && ApiSystem::getInstance()->isScriptingSupported(ApiSystem::BLUETOOTH))
+ 	{
+ 		addGroup(_("BLUETOOTH"));
+-
+-#if defined(BATOCERA) || defined(ROCKNIX)
+-		// Bluetooth enable
+-		bool baseBtEnabled = SystemConf::getInstance()->getBool("controllers.bluetooth.enabled");
+-		auto enable_bt = std::make_shared<SwitchComponent>(mWindow);
+-		enable_bt->setState(baseBtEnabled);
+-		addWithLabel(_("ENABLE BLUETOOTH"), enable_bt, autoSel == 2);
+-		enable_bt->setOnChangedCallback([this, window, enable_bt, baseBtEnabled]
+-		{
+-			bool btEnabled = enable_bt->getState();
+-			if (btEnabled != baseBtEnabled)
+-			{
+-				SystemConf::getInstance()->setBool("controllers.bluetooth.enabled", btEnabled);
+-				SystemConf::getInstance()->saveSystemConf();
+-				if (btEnabled)
+-					ApiSystem::getInstance()->enableBluetooth();
+-				else
+-					ApiSystem::getInstance()->disableBluetooth();
+-
+-				Window* parent = window;
+-				delete this;
+-				openControllersSettings(parent, 2);
+-			}
+-		});
+-
+-		addSaveFunc([enable_bt]
+-		{
+-			bool btEnabled = enable_bt->getState();
+-			if (btEnabled != SystemConf::getInstance()->getBool("controllers.bluetooth.enabled"))
+-			{
+-				SystemConf::getInstance()->setBool("controllers.bluetooth.enabled", btEnabled);
+-				SystemConf::getInstance()->saveSystemConf();
+-				if (btEnabled)
+-					ApiSystem::getInstance()->enableBluetooth();
+-				else
+-					ApiSystem::getInstance()->disableBluetooth();
+-			}
+-		});
+-
+-		if (baseBtEnabled)
+-		{
+-#endif
+-
+-		// PAIR A BLUETOOTH CONTROLLER
+-		addEntry(_("PAIR BLUETOOTH PADS AUTOMATICALLY"), false, [window] { ThreadedBluetooth::start(window); });
+-
+-#if defined(BATOCERA) || defined(ROCKNIX) || defined(WIN32)
+-		// PAIR A BLUETOOTH CONTROLLER OR BT AUDIO DEVICE
+-		addEntry(_("PAIR A BLUETOOTH DEVICE MANUALLY"), false, [window]
+-		{
+-			if (ThreadedBluetooth::isRunning())
+-				window->pushGui(new GuiMsgBox(window, _("BLUETOOTH SCAN IS ALREADY RUNNING.")));
+-			else
+-				window->pushGui(new GuiBluetoothPair(window));
+-		});
+-#endif
+-		// FORGET BLUETOOTH CONTROLLERS OR BT AUDIO DEVICES
+-		addEntry(_("BLUETOOTH DEVICE LIST"), false, [window] { window->pushGui(new GuiBluetoothDevices(window)); });
+-
+-#if defined(BATOCERA) || defined(ROCKNIX)
+-		}
+-#endif
++		addBluetoothOptions(window, this, autoSel == 2, [window] { openControllersSettings(window, 2); });
+ 	}
+ 
+ 	addGroup(_("DISPLAY OPTIONS"));
+diff --git a/es-app/src/guis/GuiControllersSettings.h b/es-app/src/guis/GuiControllersSettings.h
+index 02bf59f..626bf51 100644
+--- a/es-app/src/guis/GuiControllersSettings.h
++++ b/es-app/src/guis/GuiControllersSettings.h
+@@ -25,11 +25,16 @@ class GuiControllersSettings : public GuiSettings
+ public:
+ 	static std::string getControllersSettingsLabel();
+ 	static void openControllersSettings(Window* wnd, int autoSel = 0);
++
++	static bool hasBluetoothMenu();
++	static void openBluetoothSettings(Window* wnd);
+ 	
+ 	GuiControllersSettings(Window* wnd, int autosel = 0);
+ 	~GuiControllersSettings();
+ 
+ private:
++	static void addBluetoothOptions(Window* window, GuiSettings* s, bool selectSwitch, const std::function<void()>& reopen);
++
+ 	void openControllersSpecificSettings_sindengun();
+ 	void openControllersSpecificSettings_wiigun();
+ 	void openControllersSpecificSettings_steamdeckgun();
+diff --git a/es-app/src/guis/GuiMenu.cpp b/es-app/src/guis/GuiMenu.cpp
+index 26aee99..a8e59ab 100644
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -168,6 +168,8 @@ GuiMenu::GuiMenu(Window *window, bool animate, GuiMenu* parent) : GuiComponent(w
+ 		addEntry(_("SOUND SETTINGS").c_str(), true, [this] { openSoundSettings(); }, "iconSound");
+ 		addEntry(_("SYSTEM SETTINGS").c_str(), true, [this] { openSystemSettings(); }, "iconSystem");
+ 		addEntry(_("WI-FI").c_str(), true, [this] { openWifiSettings(); }, "iconNetwork");
++		if (GuiControllersSettings::hasBluetoothMenu())
++			addEntry(_("BLUETOOTH").c_str(), true, [window] { GuiControllersSettings::openBluetoothSettings(window); }, "iconControllers");
+ 		addEntry(_("USB FUNCTIONS").c_str(), true, [this] { openUsbSettings(); }, "iconNetwork");
+ 		addEntry(_("EXTRA SETTINGS").c_str(), true, [this] { mWindow->pushGui(new GuiMenu(mWindow, true, this)); }, "iconAdvanced");
+ 		addEntry(_("POWER OFF").c_str(), true, [this] { openQuitMenu(); }, "iconQuit");

@@ -1,21 +1,26 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Colour of the two RGB rings around the sticks. The interface stores the colour in
-# led.color and the brightness (max, mid or min) in led.brightness.
+# The two RGB rings around the sticks. The interface stores the colour in
+# led.color, the effect in led.mode and the brightness (1 to 100) in
+# led.brightness. A small controller drives the 16 lights and runs the effects
+# by itself, so no process stays in the background.
 
 # Minimal OS variable loading for performance
 . /etc/profile.d/001-functions
 
 LEDS="${LED_PATH:-/sys/class/leds}"
-STICKS="${STICKS_COMMAND:-/usr/bin/analog_sticks_ledcontrol}"
+SERIAL="${LED_SERIAL:-/dev/ttyS2}"
 DEFAULT="red"
 
 COLORS="red orange yellow green cyan blue purple pink white"
+MODES="static breath-fast breath-medium breath-slow rainbow rainbow-multi"
+
+# Speed of the rainbow effects, from 0 to 255
+RAINBOW_SPEED=10
 
 rgb() {
   case ${1} in
-    red)    echo "255 0 0" ;;
     orange) echo "255 70 0" ;;
     yellow) echo "255 170 0" ;;
     green)  echo "0 255 0" ;;
@@ -24,61 +29,112 @@ rgb() {
     purple) echo "130 0 255" ;;
     pink)   echo "255 0 110" ;;
     white)  echo "255 255 255" ;;
+    *)      echo "255 0 0" ;;
   esac
 }
 
-level() {
-  case "$(get_setting led.brightness)" in
-    max) echo 255 ;;
-    min) echo 40 ;;
-    *)   echo 128 ;;
+# Stored brightness, from 1 to 100
+percent() {
+  local value
+  value="$(get_setting led.brightness)"
+  case "${value}" in
+    max) value=100 ;;
+    min) value=20 ;;
+    ""|*[!0-9]*) value=50 ;;
   esac
+  value=$((10#${value}))
+  (( value >= 1 )) || value=1
+  (( value <= 100 )) || value=100
+  echo "${value}"
 }
 
 power_led() {
   echo "${1}" >"${LEDS}/green:power/brightness"
 }
 
-sticks() {
+# Send one message: the given bytes, then their sum
+send() {
   local enable="${LEDS}/rgb:kbd_backlight/brightness"
-  # The controller of the rings needs a moment after it gets power
+  local byte sum=0 message=""
+
+  # The controller needs a moment after it gets power
   if [ -e "${enable}" ] && [ "$(<"${enable}")" = "0" ]; then
     echo 1 >"${enable}"
     sleep 0.2
   fi
-  ${STICKS} "$@"
+
+  for byte in "$@"; do
+    sum=$((sum + byte))
+    printf -v message '%s\\x%02x' "${message}" "${byte}"
+  done
+  printf -v message '%s\\x%02x' "${message}" $((sum & 255))
+
+  stty -F "${SERIAL}" 115200 raw -echo
+  printf "${message}" >"${SERIAL}"
+}
+
+# effect <number> <brightness 0-255> <red> <green> <blue>: all 16 lights alike
+effect() {
+  local number="${1}" level="${2}" i
+  local -a lights=()
+  for ((i = 0; i < 16; i++)); do
+    lights+=("${3}" "${4}" "${5}")
+  done
+  send "${number}" "${level}" "${lights[@]}"
 }
 
 show() {
-  local color
+  local level
   power_led 1
 
   if [ "${1}" = "off" ]; then
-    sticks 0 0 0 0 0 0 0
+    effect 1 0 0 0 0
     return
   fi
 
-  color="$(rgb "${1}")"
-  [ -n "${color}" ] || color="$(rgb "${DEFAULT}")"
-  sticks "$(level)" ${color} ${color}
+  level=$(( $(percent) * 255 / 100 ))
+  case "$(get_setting led.mode)" in
+    breath-fast)   effect 2 "${level}" $(rgb "${1}") ;;
+    breath-medium) effect 3 "${level}" $(rgb "${1}") ;;
+    breath-slow)   effect 4 "${level}" $(rgb "${1}") ;;
+    rainbow)       send 5 "${level}" 1 1 "${RAINBOW_SPEED}" ;;
+    rainbow-multi) send 6 "${level}" 1 1 "${RAINBOW_SPEED}" ;;
+    *)             effect 1 "${level}" $(rgb "${1}") ;;
+  esac
 }
 
 case ${1} in
   poweroff)
     # Sleep, shutdown and the dark half of a low battery blink
-    sticks 0 0 0 0 0 0 0
+    effect 1 0 0 0 0
     power_led 0
+  ;;
+  alert)
+    # The bright half of a low battery blink: red at half brightness or more,
+    # whatever the colour, effect and brightness are
+    LEVEL=$(( $(percent) * 255 / 100 ))
+    (( LEVEL >= 128 )) || LEVEL=128
+    power_led 1
+    effect 1 "${LEVEL}" $(rgb red)
   ;;
   list)
     printf '%s\n' ${COLORS} off
   ;;
-  default)
-    show "${DEFAULT}"
+  modes)
+    printf '%s\n' ${MODES}
   ;;
-  brightness)
-    set_setting led.brightness "${2:-mid}"
+  mode)
+    set_setting led.mode "${2:-static}"
     COLOR="$(get_setting led.color)"
     show "${COLOR:-${DEFAULT}}"
+  ;;
+  brightness)
+    set_setting led.brightness "${2:-50}"
+    COLOR="$(get_setting led.color)"
+    show "${COLOR:-${DEFAULT}}"
+  ;;
+  default)
+    show "${DEFAULT}"
   ;;
   "")
     # Start of the powerstate service and resume from sleep
@@ -89,7 +145,7 @@ case ${1} in
   charging|discharging)
   ;;
   *)
-    # Not stored here: a low battery blink also uses this
+    # Not stored here: the interface stores it
     show "${1}"
   ;;
 esac

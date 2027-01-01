@@ -52,8 +52,7 @@ while true; do
     [[ -z $AUDIBLEALERT_THRESHOLD ]] && AUDIBLEALERT_THRESHOLD=25
 
     if [[ ${BATLEFT} -le ${AUDIBLEALERT_THRESHOLD} ]]; then
-      # DEVICE_LED_LOW_BATTERY is for a LED that blinks but has no colour setting.
-      if [ "${DEVICE_LED_CONTROL}" = "true" -o "${DEVICE_LED_LOW_BATTERY}" = "true" ] && [ ! "${DEVICE_BATTERY_LED_STATUS}" = "true" ]; then
+      if [ "${DEVICE_LED_CONTROL}" = "true" ] && [ ! "${DEVICE_BATTERY_LED_STATUS}" = "true" ]; then
         # Flash the RGB or power LED if available.
         led_flash
         BATCNT=0
