@@ -7,7 +7,7 @@ portfolio project.
 ## Goals
 
 - Keep only what is needed to emulate games, plus Wi-Fi and Bluetooth
-- Flash with balenaEtcher, copy BIOS and ROMs, play
+- Flash with Rufus or balenaEtcher, copy BIOS and ROMs, play
 - Drop all ROMs in one folder or use your own folders
 
 Early development, tested on one R36S with display "panel 4".
@@ -19,6 +19,7 @@ It also has settings for the RG34XX SP and RG SP, which have a 720x480 screen.
 | Path | What it is |
 | --- | --- |
 | [`tools/rom-organiser/`](tools/rom-organiser/) | Python tool that detects which system each ROM belongs to, with automated tests |
+| [`tools/console-images/`](tools/console-images/) | Python tool that makes one ready-to-flash image per console, with automated tests |
 | [`tools/licence-audit/`](tools/licence-audit/) | Python tool that reports the licence of the emulator packages in the RK3326 build |
 | [`tools/licence-audit/LICENCES.md`](tools/licence-audit/LICENCES.md) | The licence report and the decision for each package |
 | [`SOURCES.md`](SOURCES.md) | How the source code of an image is provided |
