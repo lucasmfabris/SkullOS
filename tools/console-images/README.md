@@ -15,8 +15,8 @@ version of each console.
 
 | Image | Console |
 | --- | --- |
-| `SkullOS_R36S_v.1.0_a.img.gz` | R36S with display "panel 4" |
-| `SkullOS_R36S_v.1.0_b.img.gz` | R36S clones, not tested |
+| `SkullOS_R36S_v.1.0_original.img.gz` | R36S, every original board |
+| `SkullOS_R36S_v.1.0_copia.img.gz` | R36S clones, not tested |
 | `SkullOS_RG40XXH_v.1.0_DDR4.img.gz` | Anbernic RG40XX H |
 | `SkullOS_RG35XXH_v.1.0_DDR4.img.gz` | Anbernic RG35XX H |
 | `SkullOS_RG35XXSP_v.1.0_DDR4.img.gz` | Anbernic RG35XX SP |

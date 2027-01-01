@@ -25,6 +25,8 @@ from pathlib import Path
 
 VERSION = "1.0"
 BLOCK = 4 * 1024 ** 2
+# The build calls the two R36S images "a" (original boards) and "b" (clones).
+READABLE = {"a": "original", "b": "copia"}
 DTB = "sun50i-h700-anbernic-"
 
 
@@ -255,7 +257,8 @@ def make(names, folder, output, version, everything, say=print):
                 continue
             found = True
             for ending, tree in console.panels if everything else console.panels[:1]:
-                target = output / f"SkullOS_{console.name}_v.{version}_{memory}{ending}.img.gz"
+                kind = READABLE.get(memory, memory)
+                target = output / f"SkullOS_{console.name}_v.{version}_{kind}{ending}.img.gz"
                 jobs.setdefault(image, []).append((target, tree))
         if names and not found:
             raise Problem(f"no built image for {console.name} in {folder}")
