@@ -11,6 +11,7 @@ portfolio project.
 - Drop all ROMs in one folder or use your own folders
 
 Early development, tested on one R36S with display "panel 4".
+It has no Wi-Fi of its own: plug a USB adapter into the OTG port.
 The H700 version has not been tested on the devices yet.
 It also has settings for the RG34XX SP and RG SP, which have a 720x480 screen.
 

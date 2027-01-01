@@ -14,6 +14,19 @@ NETWORK_BASE="192.168.80"
 NETPLAY_SSID="NETPLAY_AP"
 NETPLAY_PSK="deadbeef"
 
+# The radio switch does not need a Wi-Fi device: the kernel keeps the choice for
+# a USB adapter that shows up later, such as right after the console wakes up.
+case "${1:-}" in
+  enable)
+    rfkill unblock wifi
+    exit
+    ;;
+  disable)
+    rfkill block wifi
+    exit
+    ;;
+esac
+
 # Validate core dependencies before proceeding
 if [[ -z "${NMCLI}" ]]; then
   echo "Error: nmcli dependency not found." >&2
@@ -236,12 +249,6 @@ connect_saved_network() {
 # Command Router
 # -----------------------------------------------------------------------------
 case "${CMD}" in
-  enable)
-    rfkill unblock wifi
-    ;;
-  disable)
-    rfkill block wifi
-    ;;
   pin)
     pin_wifi
     ;;

@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Colour of the two-colour power LED. One GPIO line selects red or green;
-# there is no off state. Alternating both faster than the eye can follow
-# gives a yellow or orange mix.
+# there is no off state.
 
 # Minimal OS variable loading for performance
 . /etc/profile.d/001-functions
@@ -14,16 +13,9 @@ DEFAULT="red"
 [ -d "${LED}" ] || exit 0
 
 show() {
-  # Leaving the timer trigger stops a running mix
-  echo none >"${LED}/trigger"
   case ${1} in
     green)
       echo 0 >"${LED}/brightness"
-    ;;
-    yellow)
-      echo timer >"${LED}/trigger"
-      echo 3 >"${LED}/delay_on"
-      echo 3 >"${LED}/delay_off"
     ;;
     *)
       echo 1 >"${LED}/brightness"
@@ -34,7 +26,7 @@ show() {
 COLOR="$(get_setting led.color)"
 
 case ${1} in
-  red|green|yellow)
+  red|green)
     show "${1}"
     [ "${1}" = "${COLOR}" ] || set_setting led.color "${1}"
   ;;
@@ -56,6 +48,6 @@ case ${1} in
     [ -n "${COLOR}" ] || set_setting led.color "${DEFAULT}"
   ;;
   list)
-    printf '%s\n' red green yellow
+    printf '%s\n' red green
   ;;
 esac

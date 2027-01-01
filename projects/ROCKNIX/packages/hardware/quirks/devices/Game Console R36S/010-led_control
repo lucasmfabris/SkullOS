@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+. /etc/profile.d/001-functions
+
+# The LED is red or green. Older versions also had a yellow mix.
+case "$(get_setting led.color)" in
+  ""|red|green) ;;
+  *) set_setting led.color red ;;
+esac

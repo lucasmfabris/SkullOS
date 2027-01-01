@@ -15,13 +15,25 @@
 		this = "r36s";
 	};
 
+	/*
+	 * 5 V of the OTG port, for a USB Wi-Fi adapter. GPIO0_B7 switches it, as
+	 * on the ODROID-GO Advance. The OTG switch of the RK817 feeds the side of
+	 * the DC port on this console, and leaves the OTG port without power.
+	 * The USB controller turns it on as a host and off as a device.
+	 */
+	vcc_host: regulator-vcc-host {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_host";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		gpio = <&gpio0 RK_PB7 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		pinctrl-names = "default";
+		pinctrl-0 = <&vcc_host_en>;
+	};
+
 	joypad: odroidgo3-joypad {
                 compatible = "rocknix-singleadc-joypad";
-                pwms = <&pwm0 0 200000000 0>;		 
-                pwm-names = "enable";
-                rumble-boost-weak = <0x0000>;
-                rumble-boost-strong = <0x0000>;
-		 
                 joypad-name = "r36s_Gamepad";
                 joypad-vendor = <0x0001>;
                 joypad-product = <0x1188>;
@@ -193,7 +205,26 @@
 	};
 };
 
+/* The pin of PWM0 is the 5 V switch of the OTG port. There is no rumble motor. */
+&pwm0 {
+	status = "disabled";
+};
+
+&otg_switch {
+	/delete-property/ regulator-boot-on;
+};
+
+&usb20_otg {
+	vbus-supply = <&vcc_host>;
+};
+
 &pinctrl {
+	usb {
+		vcc_host_en: vcc-host-en {
+			rockchip,pins = <0 RK_PB7 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
 	btns {
 		btn_pins: btn-pins {
 			rockchip,pins = <1 RK_PB4 RK_FUNC_GPIO &pcfg_pull_up>,

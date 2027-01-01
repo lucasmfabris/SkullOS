@@ -1,8 +1,8 @@
 Show the CPU temperature
 
 A new theme element, cpuTemperature, shows a text such as "CPU 45" and a degree
-sign. The value comes from the first cpu sensor in /sys/class/thermal, read every
-five seconds. The text is hidden when there is no such sensor.
+sign. The value comes from the first cpu sensor in /sys/class/thermal (soc-thermal on
+the RK3326), read every five seconds. The text is hidden when there is no such sensor.
 
 diff --git a/es-app/src/NetworkThread.cpp b/es-app/src/NetworkThread.cpp
 index 98d6205..3befb9c 100644
@@ -228,8 +228,8 @@ index 3e24409..8a5b8aa 100644
 +		int queryCpuTemperature()
 +		{
 +#if !WIN32
-+			// Each sensor is a folder. "type" is its name, such as cpu-thermal or
-+			// gpu-thermal, and "temp" is in thousandths of a degree.
++			// Each sensor is a folder. "type" is its name, such as cpu-thermal (or
++			// soc-thermal on the RK3326), and "temp" is in thousandths of a degree.
 +			for (int zone = 0; zone < 32; zone++)
 +			{
 +				std::string path = "/sys/class/thermal/thermal_zone" + std::to_string(zone);
@@ -239,7 +239,7 @@ index 3e24409..8a5b8aa 100644
 +				if (!(typeFile >> type))
 +					break;
 +
-+				if (type.compare(0, 3, "cpu") != 0)
++				if (type.compare(0, 3, "cpu") != 0 && type != "soc-thermal")
 +					continue;
 +
 +				int temperature = 0;
