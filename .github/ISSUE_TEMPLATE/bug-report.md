@@ -16,8 +16,8 @@ Steps to reproduce the behavior:
 3. See error
 
 ### Information
- - SkullOS Version: [e.g. 20240517]
- - Hardware Platform: [e.g. R36S with display panel 4]
+ - SkullOS Version: [e.g. 1.0]
+ - Hardware Platform: [e.g. R36S, and the name of the image file]
 
 ### Log file
 <!-- Add debug log files that we can search for errors. -->
