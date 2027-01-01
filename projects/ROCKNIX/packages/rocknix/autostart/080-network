@@ -7,6 +7,13 @@
 
 tocon "Configuring network..."
 
+### Country of the Wi-Fi. A udev rule reads the file when an adapter shows up,
+### iw is for an adapter that is already there.
+COUNTRY="$(get_setting wifi.country | tr -cd 'A-Z')"
+mkdir -p /storage/.cache
+echo "REGDOMAIN=${COUNTRY}" > /storage/.cache/regdomain.conf
+[ -n "${COUNTRY}" ] && iw reg set "${COUNTRY}" 2>/dev/null
+
 ### The network starts in parallel with the user interface
 wifi_when_ready() {
   systemctl start network-online.target
