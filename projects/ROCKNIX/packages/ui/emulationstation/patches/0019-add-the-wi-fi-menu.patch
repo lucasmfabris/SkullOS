@@ -1,0 +1,301 @@
+Add a Wi-Fi menu to the main menu
+
+It has the address of the Wi-Fi, which follows the connection while the menu is
+open, the SSH switch and the network login. It replaces the entry of the system
+settings that only had the network login. The other network options stay in the
+extra settings.
+
+A console with one USB port cannot use a Wi-Fi adapter while the USB functions
+are on, so the network login offers to turn them off.
+
+diff --git a/es-app/src/guis/GuiMenu.cpp b/es-app/src/guis/GuiMenu.cpp
+index 72cf09e..712f117 100644
+--- a/es-app/src/guis/GuiMenu.cpp
++++ b/es-app/src/guis/GuiMenu.cpp
+@@ -167,6 +167,7 @@ GuiMenu::GuiMenu(Window *window, bool animate, GuiMenu* parent) : GuiComponent(w
+ 		addEntry(_("GAME SETTINGS").c_str(), true, [this] { openGamesSettings(); }, "iconGames");
+ 		addEntry(_("SOUND SETTINGS").c_str(), true, [this] { openSoundSettings(); }, "iconSound");
+ 		addEntry(_("SYSTEM SETTINGS").c_str(), true, [this] { openSystemSettings(); }, "iconSystem");
++		addEntry(_("WI-FI").c_str(), true, [this] { openWifiSettings(); }, "iconNetwork");
+ 		addEntry(_("USB FUNCTIONS").c_str(), true, [this] { openUsbSettings(); }, "iconNetwork");
+ 		addEntry(_("EXTRA SETTINGS").c_str(), true, [this] { mWindow->pushGui(new GuiMenu(mWindow, true, this)); }, "iconAdvanced");
+ 		addEntry(_("POWER OFF").c_str(), true, [this] { openQuitMenu(); }, "iconQuit");
+@@ -1683,10 +1684,6 @@ void GuiMenu::openSystemSettings()
+ 		}		
+ 	});
+ 
+-	// Only the network login, and only on a console with Wi-Fi. The rest is in the extra settings.
+-	if (ApiSystem::getInstance()->hasWifiDevice() && !SystemConf::getInstance()->getBool("wifi.adhoc.enabled"))
+-		s->addEntry(_("WI-FI NETWORKS"), true, [window] { window->pushGui(new GuiWifi(window, _("WI-FI NETWORKS"))); });
+-
+ 	// Timezone
+ #if defined(ROCKNIX)
+ 	auto tzChoices = std::make_shared<OptionListComponent<std::string> >(mWindow, _("SELECT YOUR TIME ZONE"), false);
+@@ -5754,6 +5751,137 @@ std::vector<std::pair<std::string, std::string>> getCountryCodes()
+     };
+ }
+ 
++// The address of the Wi-Fi, which can change while the menu is open
++class WifiAddressComponent : public TextComponent
++{
++public:
++	WifiAddressComponent(Window* window, const std::shared_ptr<Font>& font, unsigned int color)
++		: TextComponent(window, getAddress(), font, color, ALIGN_RIGHT), mElapsed(0) { }
++
++	void update(int deltaTime) override
++	{
++		TextComponent::update(deltaTime);
++
++		mElapsed += deltaTime;
++		if (mElapsed < 1000)
++			return;
++
++		mElapsed = 0;
++
++		std::string address = getAddress();
++		if (address != getText())
++			setText(address);
++	}
++
++private:
++	static std::string getAddress()
++	{
++		std::string address = Utils::Platform::queryWifiAddress();
++		if (!address.empty())
++			return address;
++
++		return ApiSystem::getInstance()->hasWifiDevice() ? _("NOT CONNECTED") : _("NO WI-FI ADAPTER");
++	}
++
++	int mElapsed;
++};
++
++static void addSshSwitch(Window* window, GuiSettings* s, const std::string& label)
++{
++	auto sshd_enabled = std::make_shared<SwitchComponent>(window);
++	sshd_enabled->setState(SystemConf::getInstance()->get("ssh.enabled") == "1");
++	s->addWithLabel(label, sshd_enabled);
++	sshd_enabled->setOnChangedCallback([sshd_enabled]
++	{
++		bool sshenabled = sshd_enabled->getState();
++
++		if (sshenabled)
++		{
++			Utils::Platform::runSystemCommand("mkdir -p /storage/.cache/services/", "", nullptr);
++			Utils::Platform::runSystemCommand("touch /storage/.cache/services/sshd.conf", "", nullptr);
++			Utils::Platform::runSystemCommand("systemctl enable sshd", "", nullptr);
++			Utils::Platform::runSystemCommand("systemctl start sshd", "", nullptr);
++		}
++		else
++		{
++			Utils::Platform::runSystemCommand("systemctl stop sshd", "", nullptr);
++			Utils::Platform::runSystemCommand("systemctl disable sshd", "", nullptr);
++			Utils::Platform::runSystemCommand("rm /storage/.cache/services/sshd.conf", "", nullptr);
++		}
++
++		SystemConf::getInstance()->set("ssh.enabled", sshenabled ? "1" : "0");
++		SystemConf::getInstance()->saveSystemConf();
++	});
++}
++
++#define NO_ADAPTER_FOUND "NO WI-FI ADAPTER FOUND.\nPLUG IT INTO THE USB PORT AND TRY AGAIN."
++
++static void openWifiNetworks(Window* window)
++{
++	if (SystemConf::getInstance()->getBool("wifi.adhoc.enabled"))
++		window->pushGui(new GuiMsgBox(window, _("TURN OFF THE LOCAL PLAY MODE IN THE NETWORK SETTINGS FIRST."), _("OK")));
++	else
++		window->pushGui(new GuiWifi(window, _("WI-FI NETWORKS")));
++}
++
++static bool isUsbFunctionActive()
++{
++	std::string mode = Utils::String::trim(Utils::Platform::GetShOutput("/usr/bin/usbgadget"));
++	return !mode.empty() && mode != "disabled";
++}
++
++// Consoles with one USB port cannot use an adapter while it is a device of a computer
++static void releaseUsbPort(Window* window)
++{
++	window->pushGui(new GuiLoading<bool>(window, _("SEARCHING FOR THE WI-FI ADAPTER"),
++		[](auto gui)
++		{
++			Utils::Platform::runSystemCommand("/usr/bin/usbgadget disabled", "", nullptr);
++
++			// Time to plug it in, and for its driver to load
++			for (int i = 0; i < 30 && !ApiSystem::getInstance()->hasWifiDevice(); i++)
++				std::this_thread::sleep_for(std::chrono::milliseconds(500));
++
++			return ApiSystem::getInstance()->hasWifiDevice();
++		},
++		[window](bool found)
++		{
++			if (found)
++				openWifiNetworks(window);
++			else
++				window->pushGui(new GuiMsgBox(window, _(NO_ADAPTER_FOUND), _("OK")));
++		}));
++}
++
++void GuiMenu::openWifiSettings()
++{
++	Window* window = mWindow;
++	auto theme = ThemeData::getMenuTheme();
++
++	auto s = new GuiSettings(window, _("WI-FI").c_str());
++
++	// Both columns share the row, so that a longer or shorter address still fits
++	ComponentListRow row;
++	row.addElement(std::make_shared<TextComponent>(window, _("IP ADDRESS"), theme->Text.font, theme->Text.color), true);
++	row.addElement(std::make_shared<WifiAddressComponent>(window, theme->Text.font, theme->Text.color), true);
++	s->addRow(row);
++
++	addSshSwitch(window, s, _("SSH CONNECTION"));
++
++	s->addEntry(_("CONNECT TO WI-FI"), true, [window]
++	{
++		if (ApiSystem::getInstance()->hasWifiDevice())
++			openWifiNetworks(window);
++		else if (isUsbFunctionActive())
++			window->pushGui(new GuiMsgBox(window, _("THE USB FUNCTIONS ARE ON AND USE THE PORT OF THE WI-FI ADAPTER.\nTURN THEM OFF?"),
++				_("YES"), [window] { releaseUsbPort(window); }, _("NO"), nullptr));
++		else
++			window->pushGui(new GuiMsgBox(window, _(NO_ADAPTER_FOUND), _("OK")));
++	});
++
++	window->pushGui(s);
++}
++
+ void GuiMenu::openNetworkSettings(bool selectWifiEnable, bool selectAdhocEnable)
+ {
+ 	bool baseWifiEnabled = SystemConf::getInstance()->getBool("wifi.enabled");
+@@ -5985,24 +6113,7 @@ void GuiMenu::openNetworkSettings(bool selectWifiEnable, bool selectAdhocEnable)
+ 	// NETWORK SERVICES
+ 	s->addGroup(_("NETWORK SERVICES"));
+ 
+-       auto sshd_enabled = std::make_shared<SwitchComponent>(mWindow);
+-	bool sshbaseEnabled = SystemConf::getInstance()->get("ssh.enabled") == "1";
+-	sshd_enabled->setState(sshbaseEnabled);
+-	s->addWithLabel(_("ENABLE SSH"), sshd_enabled);
+-	sshd_enabled->setOnChangedCallback([sshd_enabled] {
+-		if (sshd_enabled->getState() == false) {
+-			Utils::Platform::runSystemCommand("systemctl stop sshd", "", nullptr);
+-			Utils::Platform::runSystemCommand("systemctl disable sshd", "", nullptr);
+-			Utils::Platform::runSystemCommand("rm /storage/.cache/services/sshd.conf", "", nullptr);
+-		} else {
+-			Utils::Platform::runSystemCommand("mkdir -p /storage/.cache/services/", "", nullptr);
+-			Utils::Platform::runSystemCommand("touch /storage/.cache/services/sshd.conf", "", nullptr);
+-			Utils::Platform::runSystemCommand("systemctl enable sshd", "", nullptr);
+-			Utils::Platform::runSystemCommand("systemctl start sshd", "", nullptr);
+-						}
+-			bool sshenabled = sshd_enabled->getState();
+-			SystemConf::getInstance()->set("ssh.enabled", sshenabled ? "1" : "0");
+-		});
++	addSshSwitch(mWindow, s, _("ENABLE SSH"));
+ 
+        auto samba_enabled = std::make_shared<SwitchComponent>(mWindow);
+ 	bool smbbaseEnabled = SystemConf::getInstance()->get("samba.enabled") == "1";
+diff --git a/es-app/src/guis/GuiMenu.h b/es-app/src/guis/GuiMenu.h
+index ec2c9d4..6cc28a1 100644
+--- a/es-app/src/guis/GuiMenu.h
++++ b/es-app/src/guis/GuiMenu.h
+@@ -53,6 +53,7 @@ private:
+         
+         void openSystemSettings();
+         void openGamesSettings();       
++        void openWifiSettings();
+         void openNetworkSettings(bool selectWifiEnable = false, bool selectAdhocEnable = false);        
+         void openQuitMenu();
+         void openUsbSettings();
+diff --git a/es-core/src/utils/Platform.cpp b/es-core/src/utils/Platform.cpp
+index f051321..29df2a2 100644
+--- a/es-core/src/utils/Platform.cpp
++++ b/es-core/src/utils/Platform.cpp
+@@ -428,6 +428,32 @@ namespace Utils
+ 			return ret;
+ 		}
+ 
++		std::string queryWifiAddress()
++		{
++			std::string ret;
++
++#if !WIN32
++			struct ifaddrs* addresses = nullptr;
++			if (getifaddrs(&addresses) != 0)
++				return ret;
++
++			// Only the Wi-Fi counts, the USB network has an address too
++			for (struct ifaddrs* ifa = addresses; ifa != nullptr && ret.empty(); ifa = ifa->ifa_next)
++			{
++				if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_INET ||
++					(ifa->ifa_flags & IFF_RUNNING) == 0 || strncmp(ifa->ifa_name, "wlan", 4) != 0)
++					continue;
++
++				char address[INET_ADDRSTRLEN] = "";
++				if (inet_ntop(AF_INET, &((struct sockaddr_in*)ifa->ifa_addr)->sin_addr, address, sizeof(address)) != nullptr)
++					ret = address;
++			}
++
++			freeifaddrs(addresses);
++#endif
++			return ret;
++		}
++
+ 		int queryCpuTemperature()
+ 		{
+ #if !WIN32
+diff --git a/es-core/src/utils/Platform.h b/es-core/src/utils/Platform.h
+index 44efc23..e4cb2e9 100644
+--- a/es-core/src/utils/Platform.h
++++ b/es-core/src/utils/Platform.h
+@@ -78,6 +78,7 @@ namespace Utils
+ 		};
+ 
+ 		WifiInformation queryWifiInformation();
++		std::string queryWifiAddress(); // IPv4 address of the Wi-Fi. Empty when not connected.
+ 
+ 		std::vector<std::string> queryIPAddresses();
+ 		std::string queryIPAddress();
+diff --git a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+index 135ec85..17eec62 100644
+--- a/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
++++ b/locale/lang/pt_BR/LC_MESSAGES/emulationstation2.po
+@@ -4605,6 +4605,38 @@ msgstr "DESLIGAR"
+ msgid "USB FUNCTIONS"
+ msgstr "FUNÇÕES DO USB"
+ 
++msgid "WI-FI"
++msgstr "WI-FI"
++
++msgid "SSH CONNECTION"
++msgstr "CONEXÃO SSH"
++
++msgid "CONNECT TO WI-FI"
++msgstr "CONECTAR AO WI-FI"
++
++msgid "NO WI-FI ADAPTER"
++msgstr "SEM ADAPTADOR"
++
++msgid ""
++"NO WI-FI ADAPTER FOUND.\n"
++"PLUG IT INTO THE USB PORT AND TRY AGAIN."
++msgstr ""
++"NENHUM ADAPTADOR WI-FI ENCONTRADO.\n"
++"CONECTE-O À PORTA USB E TENTE DE NOVO."
++
++msgid ""
++"THE USB FUNCTIONS ARE ON AND USE THE PORT OF THE WI-FI ADAPTER.\n"
++"TURN THEM OFF?"
++msgstr ""
++"AS FUNÇÕES DO USB ESTÃO LIGADAS E USAM A PORTA DO ADAPTADOR WI-FI.\n"
++"DESLIGAR?"
++
++msgid "SEARCHING FOR THE WI-FI ADAPTER"
++msgstr "PROCURANDO O ADAPTADOR WI-FI"
++
++msgid "TURN OFF THE LOCAL PLAY MODE IN THE NETWORK SETTINGS FIRST."
++msgstr "DESLIGUE PRIMEIRO O MODO DE JOGO LOCAL NOS AJUSTES DE REDE."
++
+ msgid "ACTIVE"
+ msgstr "ATIVO"
+ 

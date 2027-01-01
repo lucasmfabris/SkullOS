@@ -182,6 +182,13 @@ fi
 grep -q "^rocknix\.sway\.hide_cursor=" /storage/.config/system/configs/system.cfg ||
     sed -i '$ a\rocknix.sway.hide_cursor=1' /storage/.config/system/configs/system.cfg
 
+# The default Wi-Fi country changed from US to BR. Replace the old default once,
+# a country chosen in the menu after that stays.
+if [ ! -f /storage/.config/.wifi_country_migrated ]; then
+  sed -i 's/^wifi\.country=US$/wifi.country=BR/' /storage/.config/system/configs/system.cfg
+  touch /storage/.config/.wifi_country_migrated
+fi
+
 # S922X suspend
 if [[ "$HW_DEVICE" = "S922X" ]] && [[ ! -f /storage/.config/.suspend_migrated ]]; then 
   rm -f /storage/.config/logind.conf.d/login.conf
